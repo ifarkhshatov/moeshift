@@ -1238,6 +1238,23 @@ private:
         model_aliases = params_base.model_alias;
         model_tags    = params_base.model_tags;
 
+        {
+            auto report = [](const char * name, const llama_context * ctx) {
+                size_t mb_model = 0, mb_context = 0, mb_compute = 0;
+                for (const auto & [buft, d] : llama_get_memory_breakdown(ctx)) {
+                    (void) buft;
+                    mb_model   += d.model;
+                    mb_context += d.context;
+                    mb_compute += d.compute;
+                }
+                SRV_INF("[mem] %s: model %.1f MiB, context %.1f MiB, compute %.1f MiB, total %.1f MiB\n",
+                        name, mb_model / 1048576.0, mb_context / 1048576.0, mb_compute / 1048576.0,
+                        (mb_model + mb_context + mb_compute) / 1048576.0);
+            };
+            if (ctx_tgt) report("target", ctx_tgt);
+            if (ctx_dft) report("mtp", ctx_dft.get());
+        }
+
         // propagate new defaults back to caller
         params = params_base;
 
