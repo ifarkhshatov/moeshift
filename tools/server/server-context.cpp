@@ -861,8 +861,12 @@ private:
                 auto cparams_dft = common_context_params_to_llama(params_dft);
                 if (spec_mtp) {
                     cparams_dft.ctx_type = LLAMA_CONTEXT_TYPE_MTP;
-                    cparams_dft.type_k   = params_base.speculative.draft.cache_type_k;
-                    cparams_dft.type_v   = params_base.speculative.draft.cache_type_v;
+                    if (!has_draft) {
+                        // MTP layers are part of the target model, so they follow the target KV cache types
+                        // (the draft struct defaults to F16 and only applies to a separate draft model)
+                        cparams_dft.type_k = params_base.cache_type_k;
+                        cparams_dft.type_v = params_base.cache_type_v;
+                    }
                 }
                 cparams_dft.n_rs_seq = 0;
 
@@ -1005,6 +1009,11 @@ private:
             if (verify_qwen4) {
                 cparams_mtp.n_ubatch = 128;
             }
+            // MTP layers are part of the target model, so they follow the target KV cache types
+            // instead of the draft-model struct defaults (F16); keep the struct in sync for the
+            // draft-mtp implementation logs and bookkeeping.
+            params_base.speculative.draft.cache_type_k = params_base.cache_type_k;
+            params_base.speculative.draft.cache_type_v = params_base.cache_type_v;
             cparams_mtp.type_k   = params_base.speculative.draft.cache_type_k;
             cparams_mtp.type_v   = params_base.speculative.draft.cache_type_v;
             // Qwen4's indexed attention still uses a hybrid context with a recurrent sequence cursor.
