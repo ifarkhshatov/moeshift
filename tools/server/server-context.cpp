@@ -881,6 +881,9 @@ private:
 
                     GGML_ASSERT(!params_base.fit_params_target.empty());
                     size_t total = 0;
+                    size_t total_model = 0;
+                    size_t total_context = 0;
+                    size_t total_compute = 0;
 
                     std::vector<ggml_backend_dev_t> tgt_devices = params.devices;
 
@@ -891,11 +894,15 @@ private:
                     }
 
                     for (size_t j = 0; j < devs.size(); ++j) {
-                        const size_t bytes =
-                            (measure_model_bytes ? dmd[j].mb.model : 0) +
-                            dmd[j].mb.context +
-                            dmd[j].mb.compute;
+                        const size_t bytes_model =
+                            measure_model_bytes ? dmd[j].mb.model : 0;
+                        const size_t bytes_context = dmd[j].mb.context;
+                        const size_t bytes_compute = dmd[j].mb.compute;
+                        const size_t bytes = bytes_model + bytes_context + bytes_compute;
                         total += bytes;
+                        total_model += bytes_model;
+                        total_context += bytes_context;
+                        total_compute += bytes_compute;
                         for (size_t i = 0; i < tgt_devices.size(); i++) {
                             if (tgt_devices[i] == devs[j]) {
                                 SRV_DBG("[spec] adding %.2f MiB to fit_params_target for device %s\n",
@@ -905,9 +912,14 @@ private:
                             }
                         }
                     }
-                    SRV_INF("[spec] estimated memory usage of %s is %.2f MiB\n",
+                    SRV_INF("[spec] estimated memory usage of %s is %.2f MiB "
+                            "(model %.2f, context %.2f, compute %.2f; n_batch=%u, n_ubatch=%u)\n",
                             has_draft ? "draft model" : "MTP context",
-                            total / (1024.0 * 1024.0));
+                            total / (1024.0 * 1024.0),
+                            total_model / (1024.0 * 1024.0),
+                            total_context / (1024.0 * 1024.0),
+                            total_compute / (1024.0 * 1024.0),
+                            cparams_dft.n_batch, cparams_dft.n_ubatch);
                 } catch (const std::exception & e) {
                     SRV_ERR("[spec] failed to measure %s memory: %s\n",
                             has_draft ? "draft model" : "MTP context", e.what());
