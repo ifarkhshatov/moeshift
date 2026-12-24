@@ -911,6 +911,18 @@ static int cpu_find_node(const struct ggml_cgraph * gf, const char * nm, size_t 
 
 static ggml_backend_t cpu_out_be = NULL;
 
+struct cq_entry {
+    const void * wdata;
+    int64_t ne0, ne1;
+    struct ggml_context * cc;
+    struct ggml_cgraph * cg;
+    ggml_gallocr_t al;
+    struct ggml_tensor * x;
+    struct ggml_tensor * r;
+};
+static struct cq_entry cq_cache[128];
+static int cq_cache_n = 0;
+
 static void cpu_split_run(struct ggml_tensor * out) {
     if (!out || !out->src[0] || !out->src[1]) return;
     struct ggml_tensor * wv  = out->src[0];
@@ -920,32 +932,47 @@ static void cpu_split_run(struct ggml_tensor * out) {
         cpu_out_be = ggml_backend_cpu_init();
         if (!cpu_out_be) return;
         const char * nts = getenv("MOESHIFT_CPU_OUT_THREADS");
-        ggml_backend_cpu_set_n_threads(cpu_out_be, nts ? atoi(nts) : 4);
+        const int nt = nts ? atoi(nts) : 4;
+        ggml_backend_cpu_set_n_threads(cpu_out_be, nt);
+        struct ggml_threadpool_params tpp = ggml_threadpool_params_default(nt);
+        ggml_threadpool_t tp = ggml_threadpool_new(&tpp);
+        if (tp) ggml_backend_cpu_set_threadpool(cpu_out_be, tp);
     }
-    struct ggml_init_params ip = { 2 * 1024 * 1024, NULL, true };
-    struct ggml_context * cc = ggml_init(ip);
-    if (!cc) return;
-    struct ggml_tensor * w = ggml_new_tensor_2d(cc, wv->type, wv->ne[0], wv->ne[1]);
-    w->data = wv->data;
-    struct ggml_tensor * x = ggml_new_tensor_2d(cc, GGML_TYPE_F32, xin->ne[0], 1);
-    ggml_set_input(x);
-    struct ggml_tensor * r = ggml_mul_mat(cc, w, x);
-    struct ggml_cgraph * cg = ggml_new_graph(cc);
-    ggml_build_forward_expand(cg, r);
-    ggml_gallocr_t al = ggml_gallocr_new(ggml_backend_get_default_buffer_type(cpu_out_be));
-    if (!al || !ggml_gallocr_alloc_graph(al, cg)) { ggml_free(cc); return; }
-    memcpy(x->data, xin->data, ggml_nbytes(x));
+    struct cq_entry * e = NULL;
+    for (int i = 0; i < cq_cache_n; ++i) {
+        if (cq_cache[i].wdata == wv->data && cq_cache[i].ne0 == wv->ne[0] && cq_cache[i].ne1 == wv->ne[1]) {
+            e = &cq_cache[i];
+            break;
+        }
+    }
+    if (!e) {
+        if (cq_cache_n >= 128) return;
+        struct ggml_init_params ip = { 2 * 1024 * 1024, NULL, true };
+        struct ggml_context * cc = ggml_init(ip);
+        if (!cc) return;
+        struct ggml_tensor * w = ggml_new_tensor_2d(cc, wv->type, wv->ne[0], wv->ne[1]);
+        w->data = wv->data;
+        struct ggml_tensor * x = ggml_new_tensor_2d(cc, GGML_TYPE_F32, xin->ne[0], 1);
+        ggml_set_input(x);
+        struct ggml_tensor * r = ggml_mul_mat(cc, w, x);
+        struct ggml_cgraph * cg = ggml_new_graph(cc);
+        ggml_build_forward_expand(cg, r);
+        ggml_gallocr_t al = ggml_gallocr_new(ggml_backend_get_default_buffer_type(cpu_out_be));
+        if (!al || !ggml_gallocr_alloc_graph(al, cg)) { ggml_free(cc); return; }
+        e = &cq_cache[cq_cache_n++];
+        e->wdata = wv->data; e->ne0 = wv->ne[0]; e->ne1 = wv->ne[1];
+        e->cc = cc; e->cg = cg; e->al = al; e->x = x; e->r = r;
+    }
+    memcpy(e->x->data, xin->data, ggml_nbytes(e->x));
     const int64_t t_cpu0 = ggml_time_us();
-    const enum ggml_status cst = ggml_backend_graph_compute(cpu_out_be, cg);
+    const enum ggml_status cst = ggml_backend_graph_compute(cpu_out_be, e->cg);
     const int64_t t_cpu1 = ggml_time_us();
     if (cst == GGML_STATUS_SUCCESS) {
-        memcpy(out->data, r->data, ggml_nbytes(out));
+        memcpy(out->data, e->r->data, ggml_nbytes(out));
     }
     if (getenv("MOESHIFT_CPU_OUT_DBG") != NULL) {
-        fprintf(stderr, "[cpuout-time] %.2f ms rows=%lld st=%d\n", (double)(t_cpu1 - t_cpu0)/1000.0, (long long) out->ne[0], (int) cst);
+        fprintf(stderr, "[cpuout-time] %.3f ms rows=%lld st=%d\n", (double)(t_cpu1 - t_cpu0)/1000.0, (long long) out->ne[0], (int) cst);
     }
-    ggml_gallocr_free(al);
-    ggml_free(cc);
 }
 
 static void cpu_out_run(struct ggml_cgraph * gf) {
