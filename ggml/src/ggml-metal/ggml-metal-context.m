@@ -24,6 +24,7 @@ static _Atomic long long g_gpuprobe_ph_ns[4] = {0,0,0,0};
 static _Atomic long long g_gpuprobe_ph_n[4] = {0,0,0,0};
 static _Atomic int g_gpuprobe_ph = 0;
 static _Atomic long long g_cpuprobe_poll_us = 0;
+static _Atomic long long g_cpuprobe_enc_us = 0;
 static _Atomic long long g_cpuprobe_loop_us = 0;
 static _Atomic long long g_cpuprobe_n = 0;
 extern _Atomic long long ggml_metal_dispatch_count;
@@ -818,6 +819,8 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             gpuprobe_cb(prev);
             [prev commit];
             [ctx->cmd_bufs_ext addObject:[prev retain]];
+            const int64_t t_enc_end = ggml_time_us();
+            atomic_fetch_add(&g_cpuprobe_enc_us, t_enc_end - t_iter0);
             id<MTLCommandBuffer> ready = prev;
             if (!table) {
                 ready = encode_range(ctx, gf, map + 1, split, false);
@@ -863,7 +866,7 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                     }
                 }
             }
-            atomic_fetch_add(&g_cpuprobe_poll_us, ggml_time_us() - t_iter0);
+            atomic_fetch_add(&g_cpuprobe_poll_us, ggml_time_us() - t_enc_end);
             if (getenv("MOESHIFT_CPU_SHEXP_SYNC") != NULL) [prev waitUntilCompleted];
             if (getenv("MOESHIFT_CPU_SHEXP_EVT") != NULL && ctx->shexp_x_ev) {
                 const uint64_t want = ctx->router_value;
@@ -1429,12 +1432,13 @@ probe_done:
                 (double)atomic_load(&g_gpuprobe_ph_ns[1])/1e6, atomic_load(&g_gpuprobe_ph_n[1]),
                 (double)atomic_load(&g_gpuprobe_ph_ns[2])/1e6, atomic_load(&g_gpuprobe_ph_n[2]),
                 (double)atomic_load(&g_gpuprobe_ph_ns[3])/1e6, atomic_load(&g_gpuprobe_ph_n[3]));
-            fprintf(stderr, "[cpu_probe] poll=%.1fms loop=%.1fms n=%lld\n",
+            fprintf(stderr, "[cpu_probe] enc=%.1fms poll=%.1fms loop=%.1fms n=%lld\n",
+                (double)atomic_load(&g_cpuprobe_enc_us)/1000.0,
                 (double)atomic_load(&g_cpuprobe_poll_us)/1000.0,
                 (double)atomic_load(&g_cpuprobe_loop_us)/1000.0,
                 atomic_load(&g_cpuprobe_n));
         }
-        atomic_store(&g_cpuprobe_poll_us, 0); atomic_store(&g_cpuprobe_loop_us, 0); atomic_store(&g_cpuprobe_n, 0);
+        atomic_store(&g_cpuprobe_enc_us, 0); atomic_store(&g_cpuprobe_poll_us, 0); atomic_store(&g_cpuprobe_loop_us, 0); atomic_store(&g_cpuprobe_n, 0);
         for (int pi = 0; pi < 4; ++pi) { atomic_store(&g_gpuprobe_ph_ns[pi], 0); atomic_store(&g_gpuprobe_ph_n[pi], 0); }
         probe_t0 = now; probe_ns0 = ns; probe_n0 = n; probe_ops0 = op; probe_dsp0 = dsp;
     }
