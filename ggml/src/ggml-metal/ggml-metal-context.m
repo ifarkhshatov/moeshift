@@ -576,6 +576,112 @@ static int moe_shexp_layer_of(const char * nm) {
     return dash ? atoi(dash + 1) : -1;
 }
 
+// ---- CPU expert-slice assist (MOESHIFT_CPU_EXP=N): last N of the 8 routed experts computed on the CPU ----
+struct cpu_exp_layer {
+    struct ggml_tensor * gate_exps;
+    struct ggml_tensor * up_exps;
+    struct ggml_tensor * down_exps;
+    struct ggml_tensor * cur;
+    struct ggml_tensor * down;
+};
+static struct cpu_exp_layer cpu_exp[64];
+static int cpu_exp_layers = 0;
+static struct ggml_context * cpu_exp_ctx[64];
+static struct ggml_cgraph   * cpu_exp_gf[64];
+static ggml_gallocr_t         cpu_exp_al[64];
+static struct ggml_tensor   * cpu_exp_x[64];
+static struct ggml_tensor   * cpu_exp_ids[64];
+static struct ggml_tensor   * cpu_exp_out[64];
+static ggml_backend_t         cpu_exp_be = NULL;
+
+static void cpu_exp_collect(struct ggml_cgraph * gf) {
+    memset(cpu_exp, 0, sizeof(cpu_exp));
+    cpu_exp_layers = 0;
+    for (int i = 0; i < gf->n_nodes; ++i) {
+        struct ggml_tensor * t = gf->nodes[i];
+        const char * nm = t->name;
+        const int il = moe_shexp_layer_of(nm);
+        if (il < 0 || il >= 64) continue;
+        if (strncmp(nm, "ffn_moe_ready_gate-", 19) == 0) {
+            cpu_exp[il].gate_exps = t->src[0];
+            cpu_exp[il].cur = t->src[1];
+        } else if (strncmp(nm, "ffn_moe_ready_up-", 17) == 0) {
+            cpu_exp[il].up_exps = t->src[0];
+        } else if (strncmp(nm, "ffn_moe_ready_down-", 19) == 0) {
+            cpu_exp[il].down_exps = t->src[0];
+            cpu_exp[il].down = t;
+        }
+    }
+    for (int il = 0; il < 64; ++il) {
+        if (cpu_exp[il].gate_exps) cpu_exp_layers = il + 1;
+    }
+}
+
+static int cpu_exp_build(int il, int n_cpu) {
+    if (cpu_exp_gf[il]) return 0;
+    struct cpu_exp_layer * L = &cpu_exp[il];
+    if (!L->gate_exps || !L->up_exps || !L->down_exps || !L->cur) return -1;
+    if (L->gate_exps->ne[2] <= n_cpu) return -1;
+    if (!cpu_exp_be) {
+        cpu_exp_be = ggml_backend_cpu_init();
+        if (!cpu_exp_be) return -1;
+        const char * nts = getenv("MOESHIFT_CPU_EXP_THREADS");
+        ggml_backend_cpu_set_n_threads(cpu_exp_be, nts ? atoi(nts) : 4);
+    }
+    struct ggml_init_params ip = { 4 * 1024 * 1024, NULL, true };
+    struct ggml_context * ctx = ggml_init(ip);
+    if (!ctx) return -1;
+    const int64_t ne0 = L->gate_exps->ne[0];
+    const int64_t ne1 = L->gate_exps->ne[1];
+    const int64_t ne2 = L->gate_exps->ne[2];
+    if (ne0 != 2048 || ne1 != L->up_exps->ne[1] || L->down_exps->ne[0] != ne1 || L->down_exps->ne[1] != ne0) {
+        ggml_free(ctx); return -2;
+    }
+    struct ggml_tensor * wg = ggml_new_tensor_3d(ctx, L->gate_exps->type, ne0, ne1, ne2); wg->data = L->gate_exps->data;
+    struct ggml_tensor * wu = ggml_new_tensor_3d(ctx, L->up_exps->type,   ne0, ne1, ne2); wu->data = L->up_exps->data;
+    struct ggml_tensor * wd = ggml_new_tensor_3d(ctx, L->down_exps->type, ne1, ne0, ne2); wd->data = L->down_exps->data;
+    struct ggml_tensor * x   = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, ne0, 1);
+    struct ggml_tensor * ids = ggml_new_tensor_1d(ctx, GGML_TYPE_I32, n_cpu);
+    ggml_set_input(x);
+    ggml_set_input(ids);
+    struct ggml_tensor * g = ggml_mul_mat_id(ctx, wg, x, ids);
+    struct ggml_tensor * u = ggml_mul_mat_id(ctx, wu, x, ids);
+    struct ggml_tensor * h = ggml_swiglu_split(ctx, g, u);
+    struct ggml_tensor * d = ggml_mul_mat_id(ctx, wd, h, ids);
+    struct ggml_cgraph * gf = ggml_new_graph(ctx);
+    ggml_build_forward_expand(gf, d);
+    ggml_gallocr_t al = ggml_gallocr_new(ggml_backend_get_default_buffer_type(cpu_exp_be));
+    if (!al || !ggml_gallocr_alloc_graph(al, gf)) { ggml_free(ctx); return -3; }
+    cpu_exp_ctx[il] = ctx;
+    cpu_exp_gf[il]  = gf;
+    cpu_exp_al[il]  = al;
+    cpu_exp_x[il]   = x;
+    cpu_exp_ids[il] = ids;
+    cpu_exp_out[il] = d;
+    return 0;
+}
+
+static int cpu_exp_run(int il, const int32_t * sel, int n_cpu) {
+    if (il < 0 || il >= 64) return 0;
+    if (!cpu_exp_gf[il] && cpu_exp_build(il, n_cpu) != 0) return 0;
+    struct cpu_exp_layer * L = &cpu_exp[il];
+    if (!L->cur || !L->down || !L->cur->data) return 0;
+    const int64_t ne0 = cpu_exp_x[il]->ne[0];
+    memcpy(cpu_exp_x[il]->data, L->cur->data, ne0 * sizeof(float));
+    memcpy(cpu_exp_ids[il]->data, sel, n_cpu * sizeof(int32_t));
+    if (ggml_backend_graph_compute(cpu_exp_be, cpu_exp_gf[il]) != GGML_STATUS_SUCCESS) return 0;
+    const int n_slots = (int) L->down->ne[1];
+    if (n_cpu > n_slots) return 0;
+    const int slot0 = n_slots - n_cpu;
+    const size_t row = ne0 * sizeof(float);
+    for (int k = 0; k < n_cpu; ++k) {
+        char * dst = (char *) L->down->data + (size_t)(slot0 + k) * L->down->nb[1];
+        const char * src = (const char *) cpu_exp_out[il]->data + (size_t) k * cpu_exp_out[il]->nb[1];
+        memcpy(dst, src, row);
+    }
+    return 1;
+}
+
 static void moe_shexp_collect(struct ggml_cgraph * gf) {
     memset(moe_shexp, 0, sizeof(moe_shexp));
     moe_shexp_layers = 0;
@@ -754,6 +860,7 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
     @autoreleasepool {
         ctx->decode_rows = gf->nodes[map]->ne[1];
         if (getenv("MOESHIFT_CPU_SHEXP") != NULL) moe_shexp_collect(gf);
+        if (getenv("MOESHIFT_CPU_EXP") != NULL) cpu_exp_collect(gf);
         if (getenv("MOESHIFT_DUMP_GRAPH")) {
             static int moe_dumped = 0;
             if (!moe_dumped) {
