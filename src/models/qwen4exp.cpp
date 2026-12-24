@@ -562,7 +562,7 @@ llama_model_qwen4exp::graph::graph(const llama_model & model, const llm_graph_pa
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    if (getenv("MOESHIFT_CPU_OUT") != NULL && model.output->ne[1] >= 4096 && model.output_s == nullptr) {
+    if (getenv("MOESHIFT_CPU_OUT") != NULL && model.output->ne[1] >= 4096 && model.output_s == nullptr && cur->ne[1] == 1 && cur->ne[2] == 1 && cur->ne[3] == 1) {
         const int64_t m = model.output->ne[1];
         const int pct = atoi(getenv("MOESHIFT_CPU_OUT"));
         const int64_t cut = m * (100 - pct) / 100;
