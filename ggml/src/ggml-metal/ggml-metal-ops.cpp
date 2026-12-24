@@ -658,12 +658,41 @@ static int ggml_metal_op_encode_impl(ggml_metal_op_t ctx, int idx) {
     return n_fuse;
 }
 
+#include <stdatomic.h>
+static _Atomic int g_op_hist[128];
+static _Atomic long long g_op_total = 0;
+
 int ggml_metal_op_encode(ggml_metal_op_t ctx, int idx) {
+    if (getenv("MOESHIFT_CPU_SHEXP") != NULL && getenv("MOESHIFT_CPU_SHEXP_NOSKIP") == NULL) {
+        const struct ggml_tensor * tn = ctx->node(idx);
+        if (tn->ne[1] == 1) {
+            const char * nm = tn->name;
+            if (strncmp(nm, "ffn_gate-", 9) == 0 || strncmp(nm, "ffn_up-", 7) == 0 ||
+                strncmp(nm, "ffn_swiglu-", 11) == 0 || strncmp(nm, "ffn_shexp", 9) == 0 ||
+                strncmp(nm, "shared_expert_gate", 18) == 0) {
+                static int skprinted = 0;
+                if (skprinted < 8) { skprinted++; fprintf(stderr, "[shexp-skip] %s\n", nm); }
+                return 1;
+            }
+        }
+    }
     if (ctx->use_capture) {
         ggml_metal_encoder_debug_group_push(ctx->enc, ggml_op_desc(ctx->node(idx)));
     }
 
     int res = ggml_metal_op_encode_impl(ctx, idx);
+    if (getenv("MOESHIFT_OP_HIST")) {
+        const int o = (int) ctx->node(idx)->op;
+        if (o >= 0 && o < 128) atomic_fetch_add(&g_op_hist[o], 1);
+        const long long tot = atomic_fetch_add(&g_op_total, 1) + 1;
+        if ((tot % 20000) == 0) {
+            fprintf(stderr, "[op_hist] total=%lld\n", tot);
+            for (int i = 0; i < 128; ++i) {
+                const int c = atomic_exchange(&g_op_hist[i], 0);
+                if (c) fprintf(stderr, "[op_hist] %-16s %d\n", ggml_op_name((enum ggml_op) i), c);
+            }
+        }
+    }
     if (idx + res > ctx->n_nodes()) {
         GGML_ABORT("fusion error: nodes spanning multiple encoders have been fused. this indicates a bug in the fusion logic %s",
                 "https://github.com/ggml-org/llama.cpp/pull/14849");

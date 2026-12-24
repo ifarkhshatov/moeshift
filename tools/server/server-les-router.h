@@ -7,7 +7,7 @@
 inline const std::set<std::string> moeshift_model_options{
     "model", "mmproj", "moe-experts", "ctx-size", "ctx-checkpoints", "prefill-max-tokens",
     "moe-prefill-bank", "moe-decode-bank", "n-gpu-layers", "flash-attn",
-    "cache-type-k", "cache-type-v", "threads", "no-mmap", "alias", "spec-type"};
+    "cache-type-k", "cache-type-v", "threads", "no-mmap", "alias", "spec-type", "cache-ram"};
 
 inline bool moeshift_valid_spec_type(const std::string & value) {
     return value == "none" || value == "draft-mtp";

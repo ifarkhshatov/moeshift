@@ -16,6 +16,21 @@
 #undef MIN
 #undef MAX
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
+#include <stdatomic.h>
+static _Atomic long long g_gpuprobe_ns = 0;
+static _Atomic long long g_gpuprobe_n = 0;
+static _Atomic long long g_gpuprobe_ops = 0;
+extern _Atomic long long ggml_metal_dispatch_count;
+static void gpuprobe_cb(id<MTLCommandBuffer> cb) {
+    if (!getenv("MOESHIFT_GPU_PROBE")) return;
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> b) {
+        if (b.status == MTLCommandBufferStatusCompleted && b.GPUEndTime > b.GPUStartTime) {
+            atomic_fetch_add(&g_gpuprobe_ns, (long long)((b.GPUEndTime - b.GPUStartTime) * 1e9));
+            atomic_fetch_add(&g_gpuprobe_n, 1);
+            if (getenv("MOESHIFT_GPU_PROBE")[0] == 108) fprintf(stderr, "[gpu_buf] %.3f\n", (b.GPUEndTime - b.GPUStartTime) * 1000.0);
+        }
+    }];
+}
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 // max number of MTLCommandBuffer used to submit a graph for processing
@@ -58,6 +73,9 @@ struct ggml_metal {
     id<MTLSharedEvent> mapped;
     uint64_t router_value;
     int decode_rows;
+
+    id<MTLSharedEvent> shexp_ev;
+    uint64_t shexp_wait;
 
     // command buffer state
     int n_cb;           // number of extra threads used to submit the command buffers
@@ -478,6 +496,7 @@ static void encode_ops(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int
         const int n = ggml_metal_op_encode(ops, i);
         GGML_ASSERT(n > 0);
         i += n;
+        atomic_fetch_add(&g_gpuprobe_ops, 1);
     }
     ggml_metal_op_free(ops);
 }
@@ -487,6 +506,12 @@ static id<MTLCommandBuffer> encode_range(ggml_metal_t ctx, struct ggml_cgraph * 
     id<MTLCommandBuffer> cmd = [queue commandBufferWithUnretainedReferences];
     if (first > 0 && is_decode_map(gf->nodes[first-1])) {
         [cmd encodeWaitForEvent:ctx->mapped value:ctx->router_value];
+    }
+    if (ctx->shexp_wait && ctx->shexp_ev) {
+        [cmd encodeWaitForEvent:ctx->shexp_ev value:ctx->shexp_wait];
+        static int wprinted = 0;
+        if (wprinted < 14) { wprinted++; fprintf(stderr, "[shexp-wait] first=%d end=%d val=%llu\n", first, end, (unsigned long long) ctx->shexp_wait); }
+        ctx->shexp_wait = 0;
     }
     const int missing = next_missing(gf, first, end);
     if (missing < end) {
@@ -498,15 +523,179 @@ static id<MTLCommandBuffer> encode_range(ggml_metal_t ctx, struct ggml_cgraph * 
     return cmd;
 }
 
+#include <dispatch/dispatch.h>
+#include "ggml-cpu.h"
+#include "ggml-backend.h"
+#include "ggml-alloc.h"
+
+// CPU shared-expert decode assist (ggml-cpu graph per layer)
+struct moe_shexp_layer {
+    const struct ggml_tensor * x;
+    const struct ggml_tensor * wg;
+    const struct ggml_tensor * wu;
+    const struct ggml_tensor * wd;
+    const struct ggml_tensor * wgi;
+    struct ggml_tensor * out;
+};
+
+static struct moe_shexp_layer moe_shexp[64];
+static int moe_shexp_layers = -1;
+static uint64_t moe_shexp_seq = 0;
+static ggml_backend_t moe_cpu_be = NULL;
+static struct ggml_context * moe_cpu_ctx[64];
+static struct ggml_cgraph  * moe_cpu_gf[64];
+static ggml_gallocr_t moe_cpu_alloc[64];
+static struct ggml_tensor  * moe_cpu_x[64];
+static struct ggml_tensor  * moe_cpu_out[64];
+
+static int moe_shexp_layer_of(const char * nm) {
+    const char * dash = strrchr(nm, 45);
+    return dash ? atoi(dash + 1) : -1;
+}
+
+static void moe_shexp_collect(struct ggml_cgraph * gf) {
+    memset(moe_shexp, 0, sizeof(moe_shexp));
+    moe_shexp_layers = 0;
+    for (int i = 0; i < gf->n_nodes; ++i) {
+        struct ggml_tensor * t = gf->nodes[i];
+        if (t->ne[1] != 1) continue;
+        const char * nm = t->name;
+        const int il = moe_shexp_layer_of(nm);
+        if (il < 0 || il >= 64) continue;
+        struct moe_shexp_layer * L = &moe_shexp[il];
+        if (strncmp(nm, "ffn_gate-", 9) == 0) { L->wg = t->src[0]; L->x = t->src[1]; }
+        else if (strncmp(nm, "ffn_up-", 7) == 0) { L->wu = t->src[0]; }
+        else if (strncmp(nm, "ffn_shexp-", 10) == 0) { L->wd = t->src[0]; }
+        else if (strncmp(nm, "shared_expert_gate-", 19) == 0) { L->wgi = t->src[0]; }
+        else if (strncmp(nm, "ffn_shexp_gated-", 16) == 0) { L->out = t; }
+        if (il + 1 > moe_shexp_layers) moe_shexp_layers = il + 1;
+    }
+    static int typed = 0;
+    if (!typed && moe_shexp_layers > 0) {
+        typed = 1;
+        for (int j = 0; j < moe_shexp_layers; ++j) {
+            fprintf(stderr, "[shexp-type] il=%d wg=%d wu=%d wd=%d wgi=%d nff=%lld\n", j,
+                moe_shexp[j].wg ? (int) moe_shexp[j].wg->type : -1,
+                moe_shexp[j].wu ? (int) moe_shexp[j].wu->type : -1,
+                moe_shexp[j].wd ? (int) moe_shexp[j].wd->type : -1,
+                moe_shexp[j].wgi ? (int) moe_shexp[j].wgi->type : -1,
+                moe_shexp[j].wg ? (long long) moe_shexp[j].wg->ne[1] : -1);
+        }
+    }
+}
+
+static int moe_cpu_build(int il) {
+    if (moe_cpu_gf[il]) return 0;
+    const struct moe_shexp_layer * L = &moe_shexp[il];
+    if (!L->wg || !L->wu || !L->wd || !L->wgi) return -1;
+    if (!moe_cpu_be) {
+        moe_cpu_be = ggml_backend_cpu_init();
+        if (!moe_cpu_be) return -1;
+        ggml_backend_cpu_set_n_threads(moe_cpu_be, 4);
+    }
+    struct ggml_init_params ip = { 4 * 1024 * 1024, NULL, true };
+    struct ggml_context * ctx = ggml_init(ip);
+    if (!ctx) return -1;
+    const int n_embd = (int) L->wg->ne[0];
+    const int n_ff = (int) L->wg->ne[1];
+    if (n_embd != 2048 || n_ff <= 0 || L->wu->ne[1] != n_ff || L->wd->ne[0] != n_ff || L->wd->ne[1] != n_embd) return -2;
+    struct ggml_tensor * wg = ggml_new_tensor_2d(ctx, L->wg->type, n_embd, n_ff); wg->data = L->wg->data;
+    struct ggml_tensor * wu = ggml_new_tensor_2d(ctx, L->wu->type, n_embd, n_ff); wu->data = L->wu->data;
+    struct ggml_tensor * wd = ggml_new_tensor_2d(ctx, L->wd->type, n_ff, n_embd); wd->data = L->wd->data;
+    struct ggml_tensor * wgi = ggml_new_tensor_2d(ctx, L->wgi->type, n_embd, 1); wgi->data = L->wgi->data;
+    struct ggml_tensor * x = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 2048, 1);
+    ggml_set_input(x);
+    struct ggml_tensor * g = ggml_mul_mat(ctx, wg, x);
+    struct ggml_tensor * u = ggml_mul_mat(ctx, wu, x);
+    struct ggml_tensor * act = ggml_mul(ctx, ggml_silu(ctx, g), u);
+    struct ggml_tensor * sg = ggml_sigmoid(ctx, ggml_mul_mat(ctx, wgi, x));
+    struct ggml_tensor * out = ggml_mul(ctx, ggml_mul_mat(ctx, wd, act), sg);
+    struct ggml_cgraph * gf = ggml_new_graph(ctx);
+    ggml_build_forward_expand(gf, out);
+    ggml_gallocr_t al = ggml_gallocr_new(ggml_backend_get_default_buffer_type(moe_cpu_be));
+    if (!al) return -1;
+    if (!ggml_gallocr_alloc_graph(al, gf)) return -1;
+    moe_cpu_ctx[il] = ctx;
+    moe_cpu_gf[il] = gf;
+    moe_cpu_alloc[il] = al;
+    moe_cpu_x[il] = x;
+    moe_cpu_out[il] = out;
+    return 0;
+}
+
+static int moe_shexp_run(int il, int nth) {
+    (void) nth;
+    static int dbg = 0;
+    const int d = dbg++;
+    if (il < 0 || il >= moe_shexp_layers || il >= 64) return 0;
+    struct moe_shexp_layer * L = &moe_shexp[il];
+    if (!L->x || !L->out) return 0;
+    if (!moe_cpu_gf[il] && moe_cpu_build(il) != 0) {
+        if (d < 3) fprintf(stderr, "[shexp] build fail il=%d x.t=%d wg.t=%d wu.t=%d wd.t=%d wgi.t=%d\n", il,
+            L->x ? (int) L->x->type : -1, L->wg ? (int) L->wg->type : -1, L->wu ? (int) L->wu->type : -1,
+            L->wd ? (int) L->wd->type : -1, L->wgi ? (int) L->wgi->type : -1);
+        return 0;
+    }
+    const float * x = (const float *) L->x->data;
+    if (!x) return 0;
+    if (il == 0 && d < 4) fprintf(stderr, "[shexp] il0 xt=%d xne=(%lld,%lld) x0=%.4f %.4f %.4f\n",
+        (int) L->x->type, (long long) L->x->ne[0], (long long) L->x->ne[1], x[0], x[1], x[2]);
+    static int dumped = 0;
+    if (il == 1 && dumped == 0 && getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL) {
+        dumped = 1;
+        FILE * f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_x.bin", "wb");
+        if (f) { fwrite(x, 1, 2048 * 4, f); fclose(f); }
+        f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_wg.bin", "wb");
+        if (f) { fwrite(L->wg->data, 1, 512 * 64 * 34, f); fclose(f); }
+        f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_wu.bin", "wb");
+        if (f) { fwrite(L->wu->data, 1, 512 * 64 * 34, f); fclose(f); }
+        f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_wd.bin", "wb");
+        if (f) { fwrite(L->wd->data, 1, 2048 * 16 * 34, f); fclose(f); }
+        f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_wgi.bin", "wb");
+        if (f) { fwrite(L->wgi->data, 1, 2048 * 4, f); fclose(f); }
+    }
+    const int64_t t0 = ggml_time_us();
+    memcpy(moe_cpu_x[il]->data, x, 2048 * sizeof(float));
+    const enum ggml_status st = ggml_backend_graph_compute(moe_cpu_be, moe_cpu_gf[il]);
+    if (st != GGML_STATUS_SUCCESS) return 0;
+    const int64_t t1 = ggml_time_us();
+    memcpy(L->out->data, moe_cpu_out[il]->data, 2048 * sizeof(float));
+    if (il == 1 && dumped == 1 && getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL) {
+        dumped = 2;
+        FILE * f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_out.bin", "wb");
+        if (f) { fwrite(moe_cpu_out[il]->data, 1, 2048 * 4, f); fclose(f); }
+    }
+    if (il == 0 && d < 4) {
+        const float * op = (const float *) moe_cpu_out[il]->data;
+        fprintf(stderr, "[shexp] il0 out.t=%d out0=%.4f %.4f %.4f us=%lld\n", (int) L->out->type, op[0], op[1], op[2], (long long) (t1 - t0));
+    }
+    return 1;
+}
+
 // Prepare the shared and resident work while the previous router runs.
 // Only the small ID mapping needs the router result on the CPU.
 static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf, int map) {
     @autoreleasepool {
         ctx->decode_rows = gf->nodes[map]->ne[1];
+        if (getenv("MOESHIFT_CPU_SHEXP") != NULL) moe_shexp_collect(gf);
+        if (getenv("MOESHIFT_DUMP_GRAPH")) {
+            static int moe_dumped = 0;
+            if (!moe_dumped) {
+                moe_dumped = 1;
+                for (int i = 0; i < gf->n_nodes; ++i) {
+                    struct ggml_tensor * tn = gf->nodes[i];
+                    fprintf(stderr, "[graph] %4d %-16s %-26s [%lld,%lld,%lld,%lld] %s\n",
+                        i, ggml_op_name(tn->op), tn->name,
+                        (long long) tn->ne[0], (long long) tn->ne[1], (long long) tn->ne[2], (long long) tn->ne[3],
+                        (tn->flags & GGML_TENSOR_FLAG_COMPUTE) ? "C" : "-");
+                }
+            }
+        }
         if (!ctx->router) {
             id<MTLDevice> device = ggml_metal_device_get_obj(ctx->dev);
             ctx->router = [device newBufferWithLength:3*QWEN4_ROUTER_BYTES options:MTLResourceStorageModeShared];
             if (ctx->router) ctx->mapped = [device newSharedEvent];
+            if (ctx->router) ctx->shexp_ev = [device newSharedEvent];
         }
         if (!ctx->router || !ctx->mapped) {
             GGML_LOG_ERROR("%s: failed to allocate router synchronization resources\n", __func__);
@@ -550,14 +739,18 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             if (table) {
                 encode_ops(ctx, gf, map + 1, split, prev, 2*QWEN4_ROUTER_BYTES);
             }
+            gpuprobe_cb(prev);
             [prev commit];
             [ctx->cmd_bufs_ext addObject:[prev retain]];
             id<MTLCommandBuffer> ready = prev;
             if (!table) {
                 ready = encode_range(ctx, gf, map + 1, split, false);
+                gpuprobe_cb(ready);
                 [ready commit];
                 [ctx->cmd_bufs_ext addObject:[ready retain]];
             }
+            const uint64_t shexp_val = moe_shexp_seq + 1;
+            if (getenv("MOESHIFT_CPU_SHEXP") != NULL && ctx->shexp_ev) ctx->shexp_wait = shexp_val;
             uint64_t epoch = 0;
             void * data = split < end ? gf->nodes[split]->src[0]->data : NULL;
             void * ticket = les_io_lookup(data, &epoch);
@@ -609,6 +802,14 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                 p.fun(&slots, &input, &prediction, 0, 1, p.userdata);
             }
             if (!table) ctx->mapped.signaledValue = ctx->router_value;
+            if (getenv("MOESHIFT_CPU_SHEXP") != NULL && ctx->shexp_ev) {
+                const int silk = moe_shexp_layer_of(t->name);
+                const int sok = moe_shexp_run(silk, 4);
+                moe_shexp_seq = shexp_val;
+                ctx->shexp_ev.signaledValue = shexp_val;
+                static int sprinted = 0;
+                if (sprinted < 10 || sok == 0) { sprinted++; fprintf(stderr, "[shexp-sig] il=%d ok=%d val=%llu\n", silk, sok, (unsigned long long) shexp_val); }
+            }
             if (ticket) {
                 uint64_t next;
                 les_io_lookup(data, &next);
@@ -617,6 +818,7 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             prev = late ? late : encode_range(ctx, gf, split, end, false);
             map = end;
         }
+        gpuprobe_cb(prev);
         [prev commit];
         [ctx->cmd_bufs_ext addObject:[prev retain]];
         ctx->cmd_buf_last = prev;
@@ -1105,14 +1307,37 @@ static enum ggml_status compute_prefill(ggml_metal_t ctx, struct ggml_cgraph * g
 #endif
 
 enum ggml_status ggml_metal_graph_compute(ggml_metal_t ctx, struct ggml_cgraph * gf) {
+    static double probe_t0 = 0;
+    static long long probe_ns0 = 0, probe_n0 = 0, probe_ops0 = 0, probe_dsp0 = 0;
+    static int probe_c = 0;
+    enum ggml_status st;
     if (!ctx->has_error) {
         const int map = next_decode_map(gf, 0);
         if (map < gf->n_nodes) {
             ggml_metal_device_rsets_keep_alive(ctx->dev);
-            return decode_layers(ctx, gf, map);
+            st = decode_layers(ctx, gf, map);
+            goto probe_done;
         }
     }
-    return compute_prefill(ctx, gf);
+    st = compute_prefill(ctx, gf);
+probe_done:
+    if (getenv("MOESHIFT_GPU_PROBE") && (++probe_c % 64) == 0) {
+        const double now = ggml_time_us() / 1000.0;
+        const long long ns = atomic_load(&g_gpuprobe_ns), n = atomic_load(&g_gpuprobe_n);
+        const long long op = atomic_load(&g_gpuprobe_ops);
+        const long long dsp = atomic_load(&ggml_metal_dispatch_count);
+        if (probe_t0 > 0) {
+            fprintf(stderr, "[gpu_probe] calls=%d dt_wall=%.0fms busy=%.1fms bufs=%lld avg=%.3fms ops=%lld opms=%.4f dsp=%lld dms=%.4f\n",
+                probe_c, now - probe_t0, (double)(ns - probe_ns0)/1e6, n - probe_n0,
+                n > probe_n0 ? (double)(ns - probe_ns0)/1e6/(double)(n - probe_n0) : 0.0,
+                op - probe_ops0,
+                (op > probe_ops0) ? (double)(ns - probe_ns0)/1e6/(double)(op - probe_ops0) : 0.0,
+                dsp - probe_dsp0,
+                (dsp > probe_dsp0) ? (double)(ns - probe_ns0)/1e6/(double)(dsp - probe_dsp0) : 0.0);
+        }
+        probe_t0 = now; probe_ns0 = ns; probe_n0 = n; probe_ops0 = op; probe_dsp0 = dsp;
+    }
+    return st;
 }
 
 void ggml_metal_graph_optimize(ggml_metal_t ctx, struct ggml_cgraph * gf) {
