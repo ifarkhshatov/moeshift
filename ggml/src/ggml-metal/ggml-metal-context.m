@@ -690,6 +690,45 @@ static int moe_shexp_run(int il, int nth) {
     return 1;
 }
 
+#include <pthread.h>
+static pthread_t moe_wt;
+static pthread_mutex_t moe_wm = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t moe_wc = PTHREAD_COND_INITIALIZER;
+static int moe_wjob_ready = 0;
+static int moe_wjob_il = -1;
+static uint64_t moe_wjob_val = 0;
+static id<MTLSharedEvent> moe_wjob_ev = nil;
+static int moe_wstop = 0;
+
+static void * moe_worker_main(void * arg) {
+    (void) arg;
+    for (;;) {
+        pthread_mutex_lock(&moe_wm);
+        while (!moe_wjob_ready && !moe_wstop) pthread_cond_wait(&moe_wc, &moe_wm);
+        if (moe_wstop) { pthread_mutex_unlock(&moe_wm); break; }
+        moe_wjob_ready = 0;
+        const int il = moe_wjob_il;
+        const uint64_t v = moe_wjob_val;
+        id<MTLSharedEvent> ev = moe_wjob_ev;
+        pthread_mutex_unlock(&moe_wm);
+        (void) moe_shexp_run(il, 2);
+        ev.signaledValue = v;
+    }
+    return NULL;
+}
+
+static void moe_shexp_post(int il, uint64_t v, id<MTLSharedEvent> ev) {
+    static int started = 0;
+    if (!started) { started = 1; pthread_create(&moe_wt, NULL, moe_worker_main, NULL); }
+    pthread_mutex_lock(&moe_wm);
+    moe_wjob_il = il;
+    moe_wjob_val = v;
+    moe_wjob_ev = ev;
+    moe_wjob_ready = 1;
+    pthread_cond_signal(&moe_wc);
+    pthread_mutex_unlock(&moe_wm);
+}
+
 // Prepare the shared and resident work while the previous router runs.
 // Only the small ID mapping needs the router result on the CPU.
 static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf, int map) {
@@ -829,11 +868,15 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             if (!table) ctx->mapped.signaledValue = ctx->router_value;
             if (getenv("MOESHIFT_CPU_SHEXP") != NULL && ctx->shexp_ev) {
                 const int silk = moe_shexp_layer_of(t->name);
-                const int sok = moe_shexp_run(silk, 4);
                 moe_shexp_seq = shexp_val;
-                ctx->shexp_ev.signaledValue = shexp_val;
-                static int sprinted = 0;
-                if (sprinted < 10 || sok == 0) { sprinted++; fprintf(stderr, "[shexp-sig] il=%d ok=%d val=%llu\n", silk, sok, (unsigned long long) shexp_val); }
+                if (getenv("MOESHIFT_CPU_SHEXP_ASYNC") != NULL) {
+                    moe_shexp_post(silk, shexp_val, ctx->shexp_ev);
+                } else {
+                    const int sok = moe_shexp_run(silk, 4);
+                    ctx->shexp_ev.signaledValue = shexp_val;
+                    static int sprinted = 0;
+                    if (sprinted < 10 || sok == 0) { sprinted++; fprintf(stderr, "[shexp-sig] il=%d ok=%d val=%llu\n", silk, sok, (unsigned long long) shexp_val); }
+                }
             }
             if (ticket) {
                 uint64_t next;
