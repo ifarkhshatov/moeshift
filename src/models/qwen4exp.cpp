@@ -569,14 +569,11 @@ llama_model_qwen4exp::graph::graph(const llama_model & model, const llm_graph_pa
         struct ggml_tensor * w = model.output;
         struct ggml_tensor * w_g = ggml_view_2d(ctx0, w, w->ne[0], cut, w->nb[1], 0);
         struct ggml_tensor * w_c = ggml_view_2d(ctx0, w, w->ne[0], m - cut, w->nb[1], cut * w->nb[1]);
-        struct ggml_tensor * logits = ggml_new_tensor_1d(ctx0, GGML_TYPE_F32, m);
         struct ggml_tensor * lg = ggml_mul_mat(ctx0, w_g, cur);
-        struct ggml_tensor * lv = ggml_view_1d(ctx0, logits, cut, 0);
-        ggml_cpy(ctx0, lg, lv);
         struct ggml_tensor * lc = ggml_mul_mat(ctx0, w_c, cur);
         ggml_set_name(lc, "cpuout");
         ggml_build_forward_expand(gf, lc);
-        cur = logits;
+        cur = ggml_concat(ctx0, lg, lc, 0);
     } else {
         cur = build_lora_mm(model.output, cur, model.output_s);
     }

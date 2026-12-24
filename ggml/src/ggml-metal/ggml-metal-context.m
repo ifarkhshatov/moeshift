@@ -918,6 +918,7 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
         ctx->decode_rows = gf->nodes[map]->ne[1];
         const int cpuout_idx = getenv("MOESHIFT_CPU_OUT") != NULL ? cpu_find_node(gf, "cpuout", 6) : -1;
         const int h_idx = cpuout_idx >= 0 ? cpu_find_node(gf, "result_norm", 11) : -1;
+        const int c_idx = cpuout_idx >= 0 ? cpu_find_node(gf, "result_output", 13) : -1;
         int precommitted = 0;
         if (getenv("MOESHIFT_CPU_SHEXP") != NULL) moe_shexp_collect(gf);
         if (getenv("MOESHIFT_CPU_EXP") != NULL) cpu_exp_collect(gf);
@@ -1090,18 +1091,22 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                 les_io_lookup(data, &next);
                 if (epoch == next) les_io_signal(ticket, les_io_begin(ticket));
             }
-            if (h_idx > split && h_idx < end) {
+            if (cpuout_idx >= 0 && h_idx > split && h_idx < end && c_idx > h_idx && c_idx < end) {
                 id<MTLCommandBuffer> cbA = encode_range(ctx, gf, split, h_idx + 1, false);
                 gpuprobe_cb(cbA);
                 [cbA commit];
                 [ctx->cmd_bufs_ext addObject:[cbA retain]];
-                id<MTLCommandBuffer> cbB = encode_range(ctx, gf, h_idx + 1, end, false);
-                gpuprobe_cb(cbB);
-                [cbB commit];
-                [ctx->cmd_bufs_ext addObject:[cbB retain]];
+                id<MTLCommandBuffer> cbB1 = encode_range(ctx, gf, h_idx + 1, c_idx, false);
+                gpuprobe_cb(cbB1);
+                [cbB1 commit];
+                [ctx->cmd_bufs_ext addObject:[cbB1 retain]];
                 [cbA waitUntilCompleted];
                 cpu_out_run(gf);
-                prev = cbB;
+                id<MTLCommandBuffer> cbB2 = encode_range(ctx, gf, c_idx, end, false);
+                gpuprobe_cb(cbB2);
+                [cbB2 commit];
+                [ctx->cmd_bufs_ext addObject:[cbB2 retain]];
+                prev = cbB2;
                 precommitted = 1;
             } else {
                 prev = late ? late : encode_range(ctx, gf, split, end, false);
