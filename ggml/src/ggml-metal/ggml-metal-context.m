@@ -658,6 +658,12 @@ static int cpu_exp_build(int il, int n_cpu) {
     cpu_exp_x[il]   = x;
     cpu_exp_ids[il] = ids;
     cpu_exp_out[il] = d;
+    if (getenv("MOESHIFT_CPU_EXP_DBG") != NULL) {
+        fprintf(stderr, "[cexp-build] il=%d gate=%s [%lld,%lld,%lld] x=%s[%lld,%lld] ids.n=%lld out.ne=(%lld,%lld,%lld,%lld)\n",
+            il, ggml_type_name(L->gate_exps->type), (long long)ne0, (long long)ne1, (long long)ne2,
+            ggml_type_name(L->cur->type), (long long)L->cur->ne[0], (long long)L->cur->ne[1],
+            (long long)ids->ne[0], (long long)d->ne[0], (long long)d->ne[1], (long long)d->ne[2], (long long)d->ne[3]);
+    }
     return 0;
 }
 
@@ -667,6 +673,13 @@ static int cpu_exp_run(int il, const int32_t * sel, int n_cpu) {
     struct cpu_exp_layer * L = &cpu_exp[il];
     if (!L->cur || !L->down || !L->cur->data) return 0;
     const int64_t ne0 = cpu_exp_x[il]->ne[0];
+    if (getenv("MOESHIFT_CPU_EXP_DBG") != NULL) {
+        static int dbg_n = 0;
+        if (dbg_n < 6) { dbg_n++;
+            fprintf(stderr, "[cexp-run] il=%d n_cpu=%d sel=%d,%d curdata=%p out.data=%p\n",
+                il, n_cpu, sel[0], sel[1], (void*) L->cur->data, (void*) L->down->data);
+        }
+    }
     memcpy(cpu_exp_x[il]->data, L->cur->data, ne0 * sizeof(float));
     memcpy(cpu_exp_ids[il]->data, sel, n_cpu * sizeof(int32_t));
     if (ggml_backend_graph_compute(cpu_exp_be, cpu_exp_gf[il]) != GGML_STATUS_SUCCESS) return 0;
