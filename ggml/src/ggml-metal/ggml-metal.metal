@@ -1276,6 +1276,296 @@ template [[host_name("kernel_unary_f32_f32_4")]] kernel kernel_unary_t kernel_un
 template [[host_name("kernel_unary_f16_f16")]]   kernel kernel_unary_t kernel_unary_impl<half,   half,   float>;
 template [[host_name("kernel_unary_f16_f16_4")]] kernel kernel_unary_t kernel_unary_impl<half4,  half4,  float4>;
 
+
+constant short FC_unary2_op0 [[function_constant(FC_UNARY2 + 0)]];
+constant short FC_unary2_op1 [[function_constant(FC_UNARY2 + 1)]];
+
+template <typename T0, typename T, typename TC>
+kernel void kernel_unary2_impl(
+        constant ggml_metal_kargs_unary & args0,
+        constant ggml_metal_kargs_unary & args1,
+        device const char * src0,
+        device       char * dst0,
+        device const char * src1,
+        device       char * dst1,
+        uint3   tgpig[[threadgroup_position_in_grid]],
+        ushort3 tpitg[[thread_position_in_threadgroup]],
+        ushort3   ntg[[threads_per_threadgroup]]) {
+#define FC_OP0 FC_unary2_op0
+#define FC_OP1 FC_unary2_op1
+
+    const int i0 = tgpig.x*ntg.x + tpitg.x;
+
+    device const T0 * src0_ptr0 = (device const T0 *) src0;
+    device       T  * dst_ptr0  = (device       T  *) dst0;
+    device const T0 * src0_ptr1 = (device const T0 *) src1;
+    device       T  * dst_ptr1  = (device       T  *) dst1;
+
+    const TC x0 = (TC) src0_ptr0[i0];
+    const TC x1 = (TC) src0_ptr1[i0];
+
+    {
+        if (FC_OP0 == OP_UNARY_NUM_FILL) {
+            dst_ptr0[i0] = (T) args0.val;
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_CLAMP) {
+            dst_ptr0[i0] = (T) clamp(x0, args0.min, args0.max);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_SQR) {
+            dst_ptr0[i0] = (T) (x0 * x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_SQRT) {
+            dst_ptr0[i0] = (T) sqrt(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_SIN) {
+            dst_ptr0[i0] = (T) sin(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_COS) {
+            dst_ptr0[i0] = (T) cos(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_LOG) {
+            dst_ptr0[i0] = (T) log(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_LEAKY_RELU) {
+            dst_ptr0[i0] = (T) (TC(x0 > 0)*x0 + TC(x0 <= 0)*(x0 * args0.slope));
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_TANH) {
+            dst_ptr0[i0] = (T) precise::tanh(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_RELU) {
+            dst_ptr0[i0] = (T) fmax(0, x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_SIGMOID) {
+            dst_ptr0[i0] = (T) (1 / (1 + exp(-x0)));
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_GELU) {
+            dst_ptr0[i0] = (T) (0.5*x0*(1 + precise::tanh(SQRT_2_OVER_PI*x0*(1 + GELU_COEF_A*x0*x0))));
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_GELU_ERF) {
+            dst_ptr0[i0] = (T) (0.5*x0*(1 + erf_approx(SQRT_2_INV*x0)));
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_GELU_QUICK) {
+            dst_ptr0[i0] = (T) (x0 * (1/(1 + exp(GELU_QUICK_COEF*x0))));
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_SILU) {
+            dst_ptr0[i0] = (T) (x0 / (1 + exp(-x0)));
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_ELU) {
+            dst_ptr0[i0] = (T) elu_approx(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_NEG) {
+            dst_ptr0[i0] = (T) -x0;
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_ABS) {
+            dst_ptr0[i0] = (T) fabs(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_SGN) {
+            dst_ptr0[i0] = T(x0 > 0) - T(x0 < 0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_STEP) {
+            dst_ptr0[i0] = T(x0 > 0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_HARDSWISH) {
+            dst_ptr0[i0] = (T) (x0 * fmax(0, fmin(1, x0/6 + 0.5)));
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_HARDSIGMOID) {
+            dst_ptr0[i0] = (T) fmax(0, fmin(1, x0/6 + 0.5));
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_EXP) {
+            dst_ptr0[i0] = (T) exp(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_SOFTPLUS) {
+            dst_ptr0[i0] = (T) select(log(1 + exp(x0)), x0, x0 > 20);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_EXPM1) {
+            // TODO: precise implementation
+            dst_ptr0[i0] = (T) (exp(x0) - 1);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_FLOOR) {
+            dst_ptr0[i0] = (T) floor(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_CEIL) {
+            dst_ptr0[i0] = (T) ceil(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_ROUND) {
+            dst_ptr0[i0] = (T) round(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_TRUNC) {
+            dst_ptr0[i0] = (T) trunc(x0);
+        }
+
+        if (FC_OP0 == OP_UNARY_NUM_XIELU) {
+            const TC xi      = x0;
+            const TC gate    = TC(xi > TC(0.0f));
+            const TC clamped = fmin(xi, TC(args0.val));
+            const TC y_pos   = TC(args0.scale) * xi * xi + TC(args0.bias) * xi;
+            const TC y_neg   = (exp(clamped) - TC(1.0f) - xi) * TC(args0.slope) + TC(args0.bias) * xi;
+            dst_ptr0[i0] = (T) (gate * y_pos + (TC(1.0f) - gate) * y_neg);
+        }
+    }
+    {
+        if (FC_OP1 == OP_UNARY_NUM_FILL) {
+            dst_ptr1[i0] = (T) args1.val;
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_CLAMP) {
+            dst_ptr1[i0] = (T) clamp(x1, args1.min, args1.max);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_SQR) {
+            dst_ptr1[i0] = (T) (x1 * x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_SQRT) {
+            dst_ptr1[i0] = (T) sqrt(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_SIN) {
+            dst_ptr1[i0] = (T) sin(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_COS) {
+            dst_ptr1[i0] = (T) cos(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_LOG) {
+            dst_ptr1[i0] = (T) log(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_LEAKY_RELU) {
+            dst_ptr1[i0] = (T) (TC(x1 > 0)*x1 + TC(x1 <= 0)*(x1 * args1.slope));
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_TANH) {
+            dst_ptr1[i0] = (T) precise::tanh(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_RELU) {
+            dst_ptr1[i0] = (T) fmax(0, x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_SIGMOID) {
+            dst_ptr1[i0] = (T) (1 / (1 + exp(-x1)));
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_GELU) {
+            dst_ptr1[i0] = (T) (0.5*x1*(1 + precise::tanh(SQRT_2_OVER_PI*x1*(1 + GELU_COEF_A*x1*x1))));
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_GELU_ERF) {
+            dst_ptr1[i0] = (T) (0.5*x1*(1 + erf_approx(SQRT_2_INV*x1)));
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_GELU_QUICK) {
+            dst_ptr1[i0] = (T) (x1 * (1/(1 + exp(GELU_QUICK_COEF*x1))));
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_SILU) {
+            dst_ptr1[i0] = (T) (x1 / (1 + exp(-x1)));
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_ELU) {
+            dst_ptr1[i0] = (T) elu_approx(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_NEG) {
+            dst_ptr1[i0] = (T) -x1;
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_ABS) {
+            dst_ptr1[i0] = (T) fabs(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_SGN) {
+            dst_ptr1[i0] = T(x1 > 0) - T(x1 < 0);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_STEP) {
+            dst_ptr1[i0] = T(x1 > 0);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_HARDSWISH) {
+            dst_ptr1[i0] = (T) (x1 * fmax(0, fmin(1, x1/6 + 0.5)));
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_HARDSIGMOID) {
+            dst_ptr1[i0] = (T) fmax(0, fmin(1, x1/6 + 0.5));
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_EXP) {
+            dst_ptr1[i0] = (T) exp(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_SOFTPLUS) {
+            dst_ptr1[i0] = (T) select(log(1 + exp(x1)), x1, x1 > 20);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_EXPM1) {
+            // TODO: precise implementation
+            dst_ptr1[i0] = (T) (exp(x1) - 1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_FLOOR) {
+            dst_ptr1[i0] = (T) floor(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_CEIL) {
+            dst_ptr1[i0] = (T) ceil(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_ROUND) {
+            dst_ptr1[i0] = (T) round(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_TRUNC) {
+            dst_ptr1[i0] = (T) trunc(x1);
+        }
+
+        if (FC_OP1 == OP_UNARY_NUM_XIELU) {
+            const TC xi      = x1;
+            const TC gate    = TC(xi > TC(0.0f));
+            const TC clamped = fmin(xi, TC(args1.val));
+            const TC y_pos   = TC(args1.scale) * xi * xi + TC(args1.bias) * xi;
+            const TC y_neg   = (exp(clamped) - TC(1.0f) - xi) * TC(args1.slope) + TC(args1.bias) * xi;
+            dst_ptr1[i0] = (T) (gate * y_pos + (TC(1.0f) - gate) * y_neg);
+        }
+    }
+
+#undef FC_OP0
+#undef FC_OP1
+}
+
+typedef decltype(kernel_unary2_impl<float, float, float>) kernel_unary2_t;
+template [[host_name("kernel_unary2_f32_f32")]] kernel kernel_unary2_t kernel_unary2_impl<float, float, float>;
+
 // OP: 0 - add, 1 - sub, 2 - mul, 3 - div
 constant short FC_bin_op [[function_constant(FC_BIN + 0)]];
 constant short FC_bin_f  [[function_constant(FC_BIN + 1)]];

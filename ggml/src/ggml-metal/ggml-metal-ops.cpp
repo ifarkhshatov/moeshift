@@ -1070,6 +1070,36 @@ int ggml_metal_op_unary(ggml_metal_op_t ctx, int idx) {
         args.val   = ggml_get_op_params_f32(op, 4); // eps
     }
 
+    if (ctx->use_fusion && op->op == GGML_OP_UNARY && idx + 1 < ctx->n_nodes()) {
+        const ggml_unary_op u0 = ggml_get_unary_op(op);
+        ggml_tensor * nxt = ctx->node(idx + 1);
+        if ((u0 == GGML_UNARY_OP_SOFTPLUS || u0 == GGML_UNARY_OP_SIGMOID) &&
+            nxt->op == GGML_OP_UNARY && ggml_are_same_shape(op, nxt) &&
+            nxt->src[0] != op && nxt->src[0] != op->src[0] &&
+            op->type == GGML_TYPE_F32 && nxt->type == GGML_TYPE_F32 &&
+            ggml_is_contiguous(op->src[0]) && ggml_is_contiguous(nxt->src[0]) &&
+            ggml_nelements(op) < 32768) {
+            const ggml_unary_op u1 = ggml_get_unary_op(nxt);
+            if (u1 == GGML_UNARY_OP_SOFTPLUS || u1 == GGML_UNARY_OP_SIGMOID) {
+                auto p2 = ggml_metal_library_get_pipeline_unary2(lib, op, nxt);
+                if (p2.pipeline) {
+                    if (!ggml_metal_op_concurrency_check(ctx, nxt)) ggml_metal_op_concurrency_reset(ctx);
+                    ggml_metal_encoder_set_pipeline(enc, p2);
+                    ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args), 0);
+                    ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args), 1);
+                    ggml_metal_encoder_set_buffer  (enc, bid_src0, 2);
+                    ggml_metal_encoder_set_buffer  (enc, bid_dst,  3);
+                    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(nxt->src[0]), 4);
+                    ggml_metal_encoder_set_buffer  (enc, ggml_metal_get_buffer_id(nxt), 5);
+                    const int n2 = (int) ggml_nelements(op);
+                    const int th = n2 % 32 == 0 ? 32 : 1;
+                    ggml_metal_encoder_dispatch_threadgroups(enc, n2/th, 1, 1, th, 1, 1);
+                    return 2;
+                }
+            }
+        }
+    }
+
     auto pipeline = ggml_metal_library_get_pipeline_unary(lib, op);
 
     if (pipeline.c4) {

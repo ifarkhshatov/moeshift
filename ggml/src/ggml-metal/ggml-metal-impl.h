@@ -151,6 +151,7 @@ struct ggml_metal_kargs_inkling_situ {
 #define FC_SUM_ROWS                    1400
 #define FC_UPSCALE                     1500
 #define FC_GATED_DELTA_NET             1600
+#define FC_UNARY2                      1700
 
 // op-specific constants
 #define OP_FLASH_ATTN_EXT_MIN_TILED_Q 20

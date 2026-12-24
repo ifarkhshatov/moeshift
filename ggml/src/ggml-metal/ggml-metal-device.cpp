@@ -289,6 +289,41 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_unary(ggml_metal
     return res;
 }
 
+ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_unary2(ggml_metal_library_t lib, const ggml_tensor * op0, const ggml_tensor * op1) {
+    auto num = [](enum ggml_unary_op u) -> int {
+        switch (u) {
+            case GGML_UNARY_OP_SOFTPLUS: return OP_UNARY_NUM_SOFTPLUS;
+            case GGML_UNARY_OP_SIGMOID:  return OP_UNARY_NUM_SIGMOID;
+            default: return -1;
+        }
+    };
+    const int op_num0 = num(ggml_get_unary_op(op0));
+    const int op_num1 = num(ggml_get_unary_op(op1));
+    if (op_num0 < 0 || op_num1 < 0) {
+        ggml_metal_pipeline_with_params none = {};
+        return none;
+    }
+
+    char base[256];
+    char name[256];
+    snprintf(base, 256, "kernel_unary2_%s_%s", ggml_type_name(op0->src[0]->type), ggml_type_name(op0->type));
+    snprintf(name, 256, "%s_op0=%d_op1=%d", base, op_num0, op_num1);
+
+    ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);
+    if (!res.pipeline) {
+        ggml_metal_cv_t cv = ggml_metal_cv_init();
+        ggml_metal_cv_set_int16(cv, op_num0, FC_UNARY2 + 0);
+        ggml_metal_cv_set_int16(cv, op_num1, FC_UNARY2 + 1);
+        res = ggml_metal_library_compile_pipeline(lib, base, name, cv);
+        ggml_metal_cv_free(cv);
+    }
+
+    res.c4  = false;
+    res.cnt = true;
+
+    return res;
+}
+
 ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_glu(ggml_metal_library_t lib, const ggml_tensor * op) {
     GGML_ASSERT(ggml_is_contiguous_1(op->src[0]));
 
