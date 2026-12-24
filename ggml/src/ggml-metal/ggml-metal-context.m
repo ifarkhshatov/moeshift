@@ -76,6 +76,7 @@ struct ggml_metal {
 
     id<MTLSharedEvent> shexp_ev;
     uint64_t shexp_wait;
+    id<MTLSharedEvent> shexp_x_ev;
 
     // command buffer state
     int n_cb;           // number of extra threads used to submit the command buffers
@@ -698,6 +699,7 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             ctx->router = [device newBufferWithLength:3*QWEN4_ROUTER_BYTES options:MTLResourceStorageModeShared];
             if (ctx->router) ctx->mapped = [device newSharedEvent];
             if (ctx->router) ctx->shexp_ev = [device newSharedEvent];
+            if (ctx->router) ctx->shexp_x_ev = [device newSharedEvent];
         }
         if (!ctx->router || !ctx->mapped) {
             GGML_LOG_ERROR("%s: failed to allocate router synchronization resources\n", __func__);
@@ -738,6 +740,7 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             ggml_metal_encoder_dispatch_threadgroups(enc, 1, 1, 1, count, 1, 1);
             ggml_metal_encoder_end_encoding(enc);
             ggml_metal_encoder_free(enc);
+            if (getenv("MOESHIFT_CPU_SHEXP") != NULL && ctx->shexp_x_ev) [prev encodeSignalEvent:ctx->shexp_x_ev value:ctx->router_value];
             if (table) {
                 encode_ops(ctx, gf, map + 1, split, prev, 2*QWEN4_ROUTER_BYTES);
             }
@@ -789,6 +792,10 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                 }
             }
             if (getenv("MOESHIFT_CPU_SHEXP_SYNC") != NULL) [prev waitUntilCompleted];
+            if (getenv("MOESHIFT_CPU_SHEXP_EVT") != NULL && ctx->shexp_x_ev) {
+                const uint64_t want = ctx->router_value;
+                while (ctx->shexp_x_ev.signaledValue < want) { }
+            }
             struct ggml_tensor input = *src;
             input.buffer = NULL;
             input.data = ids;
