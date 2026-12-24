@@ -906,8 +906,14 @@ static void cpu_out_run(struct ggml_cgraph * gf) {
     ggml_gallocr_t al = ggml_gallocr_new(ggml_backend_get_default_buffer_type(cpu_out_be));
     if (!al || !ggml_gallocr_alloc_graph(al, cg)) { ggml_free(cc); return; }
     memcpy(x->data, xin->data, ggml_nbytes(x));
-    if (ggml_backend_graph_compute(cpu_out_be, cg) == GGML_STATUS_SUCCESS) {
+    const int64_t t_cpu0 = ggml_time_us();
+    const enum ggml_status cst = ggml_backend_graph_compute(cpu_out_be, cg);
+    const int64_t t_cpu1 = ggml_time_us();
+    if (cst == GGML_STATUS_SUCCESS) {
         memcpy(out->data, r->data, ggml_nbytes(out));
+    }
+    if (getenv("MOESHIFT_CPU_OUT_DBG") != NULL) {
+        fprintf(stderr, "[cpuout-time] %.2f ms rows=%lld st=%d\n", (double)(t_cpu1 - t_cpu0)/1000.0, (long long) out->ne[0], (int) cst);
     }
     ggml_gallocr_free(al);
     ggml_free(cc);
