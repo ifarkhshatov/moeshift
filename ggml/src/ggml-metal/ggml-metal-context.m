@@ -1400,6 +1400,8 @@ static enum ggml_status compute_prefill(ggml_metal_t ctx, struct ggml_cgraph * g
 #endif
 
 enum ggml_status ggml_metal_graph_compute(ggml_metal_t ctx, struct ggml_cgraph * gf) {
+    const int64_t t_enter_us = ggml_time_us();
+    static long long probe_self_us = 0;
     static double probe_t0 = 0;
     static long long probe_ns0 = 0, probe_n0 = 0, probe_ops0 = 0, probe_dsp0 = 0;
     static int probe_c = 0;
@@ -1419,9 +1421,10 @@ probe_done:
         const long long ns = atomic_load(&g_gpuprobe_ns), n = atomic_load(&g_gpuprobe_n);
         const long long op = atomic_load(&g_gpuprobe_ops);
         const long long dsp = atomic_load(&ggml_metal_dispatch_count);
+        probe_self_us += (long long)(now * 1000.0) - t_enter_us;
         if (probe_t0 > 0) {
-            fprintf(stderr, "[gpu_probe] calls=%d dt_wall=%.0fms busy=%.1fms bufs=%lld avg=%.3fms ops=%lld opms=%.4f dsp=%lld dms=%.4f\n",
-                probe_c, now - probe_t0, (double)(ns - probe_ns0)/1e6, n - probe_n0,
+            fprintf(stderr, "[gpu_probe] calls=%d dt_wall=%.0fms self=%.0fms busy=%.1fms bufs=%lld avg=%.3fms ops=%lld opms=%.4f dsp=%lld dms=%.4f\n",
+                probe_c, now - probe_t0, (double) probe_self_us/1000.0, (double)(ns - probe_ns0)/1e6, n - probe_n0,
                 n > probe_n0 ? (double)(ns - probe_ns0)/1e6/(double)(n - probe_n0) : 0.0,
                 op - probe_ops0,
                 (op > probe_ops0) ? (double)(ns - probe_ns0)/1e6/(double)(op - probe_ops0) : 0.0,
@@ -1440,6 +1443,7 @@ probe_done:
         }
         atomic_store(&g_cpuprobe_enc_us, 0); atomic_store(&g_cpuprobe_poll_us, 0); atomic_store(&g_cpuprobe_loop_us, 0); atomic_store(&g_cpuprobe_n, 0);
         for (int pi = 0; pi < 4; ++pi) { atomic_store(&g_gpuprobe_ph_ns[pi], 0); atomic_store(&g_gpuprobe_ph_n[pi], 0); }
+        probe_self_us = 0;
         probe_t0 = now; probe_ns0 = ns; probe_n0 = n; probe_ops0 = op; probe_dsp0 = dsp;
     }
     return st;
