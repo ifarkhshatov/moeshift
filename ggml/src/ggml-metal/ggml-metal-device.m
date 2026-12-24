@@ -537,9 +537,9 @@ int ggml_metal_encoder_sample_counter(ggml_metal_encoder_t encoder) {
     if (g_prof_n >= GGML_METAL_PROF_MAX) return -1;
     if (g_prof_sb == nil) {
         id<MTLDevice> dev = encoder->obj.device;
-        MTLCounterSet * ts = nil;
-        for (MTLCounterSet * cs in dev.counterSets) {
-            if ([cs.name isEqualToString: MTLCommonCounterSetTimestamp]) { ts = cs; break; }
+        id ts = nil;
+        for (id cs in dev.counterSets) {
+            if ([[cs name] isEqualToString:@"timestamp"]) { ts = cs; break; }
         }
         if (ts == nil) return -1;
         MTLCounterSampleBufferDescriptor * d = [[MTLCounterSampleBufferDescriptor alloc] init];
