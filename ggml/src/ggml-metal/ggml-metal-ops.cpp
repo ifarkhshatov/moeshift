@@ -1046,6 +1046,10 @@ int ggml_metal_op_unary(ggml_metal_op_t ctx, int idx) {
                 op->type == GGML_TYPE_F32 && args.scale == 0.25f && args.bias == 0 &&
                 ctx->can_fuse(idx, ops, 2) && ggml_get_unary_op(ctx->node(idx+1)) == GGML_UNARY_OP_SILU) {
             auto * dst = ctx->node(idx+1);
+            {
+                static int logged_ss = 0;
+                if (logged_ss < 3) { logged_ss++; fprintf(stderr, "[fuse] scale_silu hit\n"); }
+            }
             if (!ggml_metal_op_concurrency_check(ctx, dst)) ggml_metal_op_concurrency_reset(ctx);
             const char * name = "kernel_qwen4_scale_silu";
             auto pipeline = ggml_metal_library_get_pipeline(lib, name);
@@ -1087,6 +1091,10 @@ int ggml_metal_op_unary(ggml_metal_op_t ctx, int idx) {
             if (u1 == GGML_UNARY_OP_SOFTPLUS || u1 == GGML_UNARY_OP_SIGMOID) {
                 auto p2 = ggml_metal_library_get_pipeline_unary2(lib, op, nxt);
                 if (p2.pipeline) {
+                    {
+                        static int logged_u2 = 0;
+                        if (logged_u2 < 3) { logged_u2++; fprintf(stderr, "[fuse] unary2 hit\n"); }
+                    }
                     if (!ggml_metal_op_concurrency_check(ctx, nxt)) ggml_metal_op_concurrency_reset(ctx);
                     ggml_metal_encoder_set_pipeline(enc, p2);
                     ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args), 0);
