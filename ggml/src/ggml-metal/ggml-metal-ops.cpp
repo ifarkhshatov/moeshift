@@ -2645,6 +2645,17 @@ int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx, int mapped) {
     GGML_TENSOR_LOCALS( int32_t, ne,  op,         ne);
     GGML_TENSOR_LOCALS(uint64_t, nb,  op,         nb);
 
+    int32_t ne20_eff = ne20;
+    if (ctx->qwen4) {
+        const char * ec = getenv("MOESHIFT_CPU_EXP");
+        if (ec) {
+            const int n_cpu = atoi(ec);
+            if (n_cpu > 0 && ne20 > n_cpu && strstr(op->name, "ffn_moe_ready_") != NULL) {
+                ne20_eff = ne20 - n_cpu;
+            }
+        }
+    }
+
     // src2 = ids
     GGML_ASSERT(op->src[2]->type == GGML_TYPE_I32);
 
@@ -2779,7 +2790,7 @@ int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx, int mapped) {
         const size_t smem = pipeline.smem;
 
         ggml_metal_kargs_mul_mv_id args = {
-            /*.nei0 =*/ ne20,
+            /*.nei0 =*/ ne20_eff,
             /*.nei1 =*/ op->op_params[GGML_MOE_PHASE_PARAM] ? -op->op_params[GGML_MOE_PHASE_PARAM] : ne21,
             /*.nbi1 =*/ nb21,
             /*.ne00 =*/ ne00,
@@ -2813,7 +2824,7 @@ int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx, int mapped) {
         ggml_metal_encoder_set_buffer(enc, bid_src2, 4);
 
         const int64_t _ne1 = 1;
-        const int64_t ne123 = ne20*ne21;
+        const int64_t ne123 = (int64_t) ne20_eff*ne21;
 
         ggml_metal_encoder_set_threadgroup_memory_size(enc, smem, 0);
 
