@@ -20,13 +20,19 @@
 static _Atomic long long g_gpuprobe_ns = 0;
 static _Atomic long long g_gpuprobe_n = 0;
 static _Atomic long long g_gpuprobe_ops = 0;
+static _Atomic long long g_gpuprobe_ph_ns[4] = {0,0,0,0};
+static _Atomic long long g_gpuprobe_ph_n[4] = {0,0,0,0};
+static _Atomic int g_gpuprobe_ph = 0;
 extern _Atomic long long ggml_metal_dispatch_count;
 static void gpuprobe_cb(id<MTLCommandBuffer> cb) {
     if (!getenv("MOESHIFT_GPU_PROBE")) return;
+    const int ph = atomic_load(&g_gpuprobe_ph);
     [cb addCompletedHandler:^(id<MTLCommandBuffer> b) {
         if (b.status == MTLCommandBufferStatusCompleted && b.GPUEndTime > b.GPUStartTime) {
-            atomic_fetch_add(&g_gpuprobe_ns, (long long)((b.GPUEndTime - b.GPUStartTime) * 1e9));
+            const long long ns = (long long)((b.GPUEndTime - b.GPUStartTime) * 1e9);
+            atomic_fetch_add(&g_gpuprobe_ns, ns);
             atomic_fetch_add(&g_gpuprobe_n, 1);
+            if (ph >= 0 && ph < 4) { atomic_fetch_add(&g_gpuprobe_ph_ns[ph], ns); atomic_fetch_add(&g_gpuprobe_ph_n[ph], 1); }
             if (getenv("MOESHIFT_GPU_PROBE")[0] == 108) fprintf(stderr, "[gpu_buf] %.3f\n", (b.GPUEndTime - b.GPUStartTime) * 1000.0);
         }
     }];
@@ -767,7 +773,9 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
         struct ggml_metal_pipeline_with_params pub = ggml_metal_library_get_pipeline(ctx->lib, name);
         if (!pub.pipeline) pub = ggml_metal_library_compile_pipeline(ctx->lib, name, name, NULL);
         if (!pub.pipeline) return GGML_STATUS_FAILED;
+        atomic_store(&g_gpuprobe_ph, 0);
         id<MTLCommandBuffer> prev = encode_range(ctx, gf, 0, map, false);
+        gpuprobe_cb(prev);
         while (map < gf->n_nodes) {
             struct ggml_tensor * t = gf->nodes[map];
             struct ggml_tensor * src = t->src[0];
@@ -802,12 +810,14 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             if (table) {
                 encode_ops(ctx, gf, map + 1, split, prev, 2*QWEN4_ROUTER_BYTES);
             }
+            atomic_store(&g_gpuprobe_ph, 1);
             gpuprobe_cb(prev);
             [prev commit];
             [ctx->cmd_bufs_ext addObject:[prev retain]];
             id<MTLCommandBuffer> ready = prev;
             if (!table) {
                 ready = encode_range(ctx, gf, map + 1, split, false);
+                atomic_store(&g_gpuprobe_ph, 2);
                 gpuprobe_cb(ready);
                 [ready commit];
                 [ctx->cmd_bufs_ext addObject:[ready retain]];
@@ -890,6 +900,7 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             prev = late ? late : encode_range(ctx, gf, split, end, false);
             map = end;
         }
+        atomic_store(&g_gpuprobe_ph, 3);
         gpuprobe_cb(prev);
         [prev commit];
         [ctx->cmd_bufs_ext addObject:[prev retain]];
@@ -1406,7 +1417,13 @@ probe_done:
                 (op > probe_ops0) ? (double)(ns - probe_ns0)/1e6/(double)(op - probe_ops0) : 0.0,
                 dsp - probe_dsp0,
                 (dsp > probe_dsp0) ? (double)(ns - probe_ns0)/1e6/(double)(dsp - probe_dsp0) : 0.0);
+            fprintf(stderr, "[gpu_ph] pre=%.1f/%lld router=%.1f/%lld ready=%.1f/%lld late=%.1f/%lld\n",
+                (double)atomic_load(&g_gpuprobe_ph_ns[0])/1e6, atomic_load(&g_gpuprobe_ph_n[0]),
+                (double)atomic_load(&g_gpuprobe_ph_ns[1])/1e6, atomic_load(&g_gpuprobe_ph_n[1]),
+                (double)atomic_load(&g_gpuprobe_ph_ns[2])/1e6, atomic_load(&g_gpuprobe_ph_n[2]),
+                (double)atomic_load(&g_gpuprobe_ph_ns[3])/1e6, atomic_load(&g_gpuprobe_ph_n[3]));
         }
+        for (int pi = 0; pi < 4; ++pi) { atomic_store(&g_gpuprobe_ph_ns[pi], 0); atomic_store(&g_gpuprobe_ph_n[pi], 0); }
         probe_t0 = now; probe_ns0 = ns; probe_n0 = n; probe_ops0 = op; probe_dsp0 = dsp;
     }
     return st;
