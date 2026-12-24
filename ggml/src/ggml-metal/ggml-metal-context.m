@@ -533,7 +533,7 @@ static void encode_ops(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int
         }
         if (sig_i >= 0 && cat_i > sig_i) {
             struct ggml_tensor * cq = NULL;
-            for (int i = sig_i; i < cat_i; ++i) {
+            for (int i = first; i < cat_i; ++i) {
                 if (strncmp(gf->nodes[i]->name, "cpuq", 4) == 0) { cq = gf->nodes[i]; break; }
             }
             static uint64_t cq_seq = 0;
