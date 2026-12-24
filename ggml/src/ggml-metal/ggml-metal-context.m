@@ -498,12 +498,17 @@ static int next_missing(struct ggml_cgraph * gf, int from, int end) {
     return end;
 }
 
+static int g_tclass_op[4096];
 static void encode_ops(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int end,
                        id<MTLCommandBuffer> cmd, size_t offset) {
     ggml_metal_op_t ops = ggml_metal_op_init(ctx->dev, cmd, gf, first, end, ctx->use_fusion,
             ctx->use_concurrency, ctx->capture_started, ctx->debug_graph, ctx->debug_fusion);
     ggml_metal_op_qwen4(ops, (struct ggml_metal_buffer_id) { ctx->router, offset }, ctx->decode_rows);
     for (int i = 0; i < ggml_metal_op_n_nodes(ops);) {
+        if (getenv("MOESHIFT_GPU_TCLASS") != NULL) {
+            const int si = ggml_metal_op_sample(ops);
+            if (si >= 0 && si < 4096) g_tclass_op[si] = (int) gf->nodes[first + i]->op;
+        }
         const int n = ggml_metal_op_encode(ops, i);
         GGML_ASSERT(n > 0);
         i += n;
@@ -1440,6 +1445,27 @@ probe_done:
                 (double)atomic_load(&g_cpuprobe_poll_us)/1000.0,
                 (double)atomic_load(&g_cpuprobe_loop_us)/1000.0,
                 atomic_load(&g_cpuprobe_n));
+            if (getenv("MOESHIFT_GPU_TCLASS") != NULL) {
+                uint64_t ts[4096];
+                const int tn = ggml_metal_prof_read(ts, 4096);
+                if (tn > 1) {
+                    double sum[256]; int cnt[256];
+                    memset(sum, 0, sizeof(sum)); memset(cnt, 0, sizeof(cnt));
+                    for (int ti = 0; ti + 1 < tn; ++ti) {
+                        const int op = (g_tclass_op[ti] >= 0 && g_tclass_op[ti] < 256) ? g_tclass_op[ti] : 0;
+                        sum[op] += (double)(ts[ti+1] - ts[ti]);
+                        cnt[op]++;
+                    }
+                    for (int k = 0; k < 10; ++k) {
+                        int best = -1;
+                        for (int o = 0; o < 256; ++o) if (sum[o] > 0 && (best < 0 || sum[o] > sum[best])) best = o;
+                        if (best < 0) break;
+                        fprintf(stderr, "[tclass] %-14s n=%-5d %12.0f raw\n", ggml_op_name((enum ggml_op) best), cnt[best], sum[best]);
+                        sum[best] = 0;
+                    }
+                }
+                ggml_metal_prof_reset();
+            }
         }
         atomic_store(&g_cpuprobe_enc_us, 0); atomic_store(&g_cpuprobe_poll_us, 0); atomic_store(&g_cpuprobe_loop_us, 0); atomic_store(&g_cpuprobe_n, 0);
         for (int pi = 0; pi < 4; ++pi) { atomic_store(&g_gpuprobe_ph_ns[pi], 0); atomic_store(&g_gpuprobe_ph_n[pi], 0); }

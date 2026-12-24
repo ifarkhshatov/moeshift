@@ -662,6 +662,10 @@ static int ggml_metal_op_encode_impl(ggml_metal_op_t ctx, int idx) {
 static _Atomic int g_op_hist[128];
 static _Atomic long long g_op_total = 0;
 
+int ggml_metal_op_sample(ggml_metal_op_t ctx) {
+    return ggml_metal_encoder_sample_counter(ctx->enc);
+}
+
 int ggml_metal_op_encode(ggml_metal_op_t ctx, int idx) {
     if (getenv("MOESHIFT_SKIP_OPS") != NULL) {
         const struct ggml_tensor * tn0 = ctx->node(idx);

@@ -72,6 +72,10 @@ typedef void * ggml_metal_cmd_buf_t;
 
 typedef struct ggml_metal_encoder * ggml_metal_encoder_t;
 
+int  ggml_metal_encoder_sample_counter(ggml_metal_encoder_t encoder);
+int  ggml_metal_prof_read(uint64_t * out, int max);
+void ggml_metal_prof_reset(void);
+
 ggml_metal_encoder_t ggml_metal_encoder_init(ggml_metal_cmd_buf_t cmd_buf_raw, bool concurrent);
 void ggml_metal_encoder_free(ggml_metal_encoder_t encoder);
 

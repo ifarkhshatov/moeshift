@@ -527,6 +527,45 @@ void ggml_metal_encoder_memory_barrier(ggml_metal_encoder_t encoder) {
     [encoder->obj memoryBarrierWithScope:MTLBarrierScopeBuffers];
 }
 
+#define GGML_METAL_PROF_MAX 4096
+static id<MTLCounterSampleBuffer> g_prof_sb = nil;
+static int g_prof_n = 0;
+
+void ggml_metal_prof_reset(void) { g_prof_n = 0; }
+
+int ggml_metal_encoder_sample_counter(ggml_metal_encoder_t encoder) {
+    if (g_prof_n >= GGML_METAL_PROF_MAX) return -1;
+    if (g_prof_sb == nil) {
+        id<MTLDevice> dev = encoder->obj.device;
+        MTLCounterSet * ts = nil;
+        for (MTLCounterSet * cs in dev.counterSets) {
+            if ([cs.name isEqualToString: MTLCommonCounterSetTimestamp]) { ts = cs; break; }
+        }
+        if (ts == nil) return -1;
+        MTLCounterSampleBufferDescriptor * d = [[MTLCounterSampleBufferDescriptor alloc] init];
+        d.counterSet = ts;
+        d.sampleCount = GGML_METAL_PROF_MAX;
+        d.storageMode = MTLStorageModeShared;
+        NSError * err = nil;
+        g_prof_sb = [dev newCounterSampleBufferWithDescriptor:d error:&err];
+        if (g_prof_sb == nil) return -1;
+    }
+    const NSUInteger idx = (NSUInteger) g_prof_n++;
+    [encoder->obj sampleCountersInBuffer:g_prof_sb atSampleIndex:idx withBarrier:NO];
+    return (int) idx;
+}
+
+int ggml_metal_prof_read(uint64_t * out, int max) {
+    if (g_prof_sb == nil || g_prof_n <= 0) return 0;
+    NSData * data = [g_prof_sb resolveCounterRange:NSMakeRange(0, (NSUInteger) g_prof_n)];
+    if (data == nil) return 0;
+    const MTLCounterResultTimestamp * ts = (const MTLCounterResultTimestamp *) data.bytes;
+    const int n = (int) (data.length / sizeof(MTLCounterResultTimestamp));
+    const int m = n < max ? n : max;
+    for (int i = 0; i < m; ++i) out[i] = ts[i].timestamp;
+    return m;
+}
+
 void ggml_metal_encoder_end_encoding(ggml_metal_encoder_t encoder) {
     [encoder->obj endEncoding];
 }
