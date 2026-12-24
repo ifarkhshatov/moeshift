@@ -4422,6 +4422,101 @@ typedef decltype(kernel_mul_mv_q8_0_f32_qwen4<4>) qwen4_mv_t;
 template [[host_name("kernel_mul_mv_q8_0_f32_qwen4")]]    kernel qwen4_mv_t kernel_mul_mv_q8_0_f32_qwen4<4>;
 template [[host_name("kernel_mul_mv_q8_0_f32_qwen4_hc")]] kernel qwen4_mv_t kernel_mul_mv_q8_0_f32_qwen4<2>;
 
+// Batched matvec: n_mat independent q8_0 matrices [ne00, ne01] against one shared f32 vector x.
+// grid = (ceil(ne01/NR0), 1, n_mat); each threadgroup handles NR0 rows of one matrix.
+// One dispatch for the whole group instead of n_mat dispatches.
+static void kernel_mul_mv_q8_0_f32_batch_impl(
+        constant ggml_metal_kargs_mul_mv_batch & args,
+        device const char * src0,
+        device const char * src1,
+        device       char * dst,
+        threadgroup  char * shmem,
+        uint3  tgpig,
+        ushort tiisg,
+        ushort sgitg) {
+    constexpr short NW  = N_SIMDWIDTH;
+    constexpr short NQ  = 8;
+    constexpr short NR0 = 4;
+
+    const short NSG = (short) args.nsg;
+
+    const int nb = args.ne00/QK8_0;
+
+    const int r0 = tgpig.x*NR0;
+    const int im = tgpig.z;
+
+    device const float * y = (device const float *) src1;
+
+    device const block_q8_0 * ax[NR0];
+    FOR_UNROLL (short row = 0; row < NR0; ++row) {
+        const uint64_t offset0 = (r0 + row)*args.nb01 + im*args.nb_mat;
+        ax[row] = (device const block_q8_0 *) ((device char *) src0 + offset0);
+    }
+
+    float sumf[NR0] = { 0.f };
+
+    const short ix = tiisg/(NW/NQ);
+    const short il = tiisg%(NW/NQ);
+
+    const int ib0 = sgitg*NQ + ix;
+
+    float yl[NQ];
+
+    device const float * yb = y + ib0*QK8_0 + il*NQ;
+
+    for (int ib = ib0; ib < nb; ib += NSG*NQ) {
+        for (short i = 0; i < NQ; ++i) {
+            yl[i] = yb[i];
+        }
+
+        for (short row = 0; row < NR0; row++) {
+            device const int8_t * qs = ax[row][ib].qs + il*NQ;
+
+            float sumq = 0.f;
+            FOR_UNROLL (short i = 0; i < NQ; ++i) {
+                sumq += qs[i] * yl[i];
+            }
+
+            sumf[row] += sumq*ax[row][ib].d;
+        }
+
+        yb += NSG*NQ*QK8_0;
+    }
+
+    device float * dst_f32 = (device float *) dst + (uint64_t)im*args.ne01;
+
+    threadgroup float * scratch = (threadgroup float *) shmem;
+    FOR_UNROLL (ushort row = 0; row < NR0; ++row) {
+        const float total = simd_sum(sumf[row]);
+        if (tiisg == 0) {
+            if (NSG == 1) dst_f32[r0 + row] = total;
+            else scratch[row*4 + sgitg] = total;
+        }
+    }
+    if (NSG > 1) {
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (sgitg == 0) {
+            FOR_UNROLL (ushort row = 0; row < NR0; ++row) {
+                const float val = tiisg < NSG ? scratch[row*4+tiisg] : 0.0f;
+                const float total = simd_sum(val);
+                if (tiisg == 0) dst_f32[r0 + row] = total;
+            }
+        }
+    }
+}
+
+kernel void kernel_mul_mv_q8_0_f32_batch(
+        constant ggml_metal_kargs_mul_mv_batch & args,
+        device const char * src0,
+        device const char * src1,
+        device       char * dst,
+        threadgroup  char * shmem [[threadgroup(0)]],
+        uint3  tgpig[[threadgroup_position_in_grid]],
+        ushort tiisg[[thread_index_in_simdgroup]],
+        ushort sgitg[[simdgroup_index_in_threadgroup]]) {
+    kernel_mul_mv_q8_0_f32_batch_impl(args, src0, src1, dst, shmem, tgpig, tiisg, sgitg);
+}
+
 // mat-vec kernel processing in chunks of float4
 // chpb - chunks per quantization block
 template<short r1ptg, typename q_t, short chpb, void (*deq_t4)(device const q_t *, short, thread float4 &) >

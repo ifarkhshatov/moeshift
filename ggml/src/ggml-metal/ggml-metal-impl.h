@@ -529,6 +529,16 @@ typedef struct {
     int16_t  r3;
 } ggml_metal_kargs_mul_mv;
 
+// batched matvec: n_mat matrices of the same shape [ne00, ne01] against one shared f32 vector
+typedef struct {
+    int32_t  ne00;
+    int32_t  ne01;
+    int32_t  n_mat;
+    int32_t  nsg;
+    uint64_t nb01;
+    uint64_t nb_mat;
+} ggml_metal_kargs_mul_mv_batch;
+
 typedef struct {
     int32_t  ne00;
     int32_t  ne01;
