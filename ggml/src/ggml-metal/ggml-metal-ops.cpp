@@ -1078,7 +1078,7 @@ int ggml_metal_op_unary(ggml_metal_op_t ctx, int idx) {
         const ggml_unary_op u0 = ggml_get_unary_op(op);
         ggml_tensor * nxt = ctx->node(idx + 1);
         if ((u0 == GGML_UNARY_OP_SOFTPLUS || u0 == GGML_UNARY_OP_SIGMOID) &&
-            nxt->op == GGML_OP_UNARY && ggml_are_same_shape(op, nxt) &&
+            nxt->op == GGML_OP_UNARY && ggml_nelements(op) == ggml_nelements(nxt) &&
             nxt->src[0] != op && nxt->src[0] != op->src[0] &&
             op->type == GGML_TYPE_F32 && nxt->type == GGML_TYPE_F32 &&
             ggml_is_contiguous(op->src[0]) && ggml_is_contiguous(nxt->src[0]) &&
