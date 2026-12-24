@@ -592,7 +592,8 @@ static int moe_cpu_build(int il) {
     if (!moe_cpu_be) {
         moe_cpu_be = ggml_backend_cpu_init();
         if (!moe_cpu_be) return -1;
-        ggml_backend_cpu_set_n_threads(moe_cpu_be, 4);
+        const char * nts = getenv("MOESHIFT_CPU_SHEXP_THREADS");
+        ggml_backend_cpu_set_n_threads(moe_cpu_be, nts ? atoi(nts) : 4);
     }
     struct ggml_init_params ip = { 4 * 1024 * 1024, NULL, true };
     struct ggml_context * ctx = ggml_init(ip);
@@ -662,6 +663,13 @@ static int moe_shexp_run(int il, int nth) {
     if (st != GGML_STATUS_SUCCESS) return 0;
     const int64_t t1 = ggml_time_us();
     memcpy(L->out->data, moe_cpu_out[il]->data, 2048 * sizeof(float));
+    {
+        static long long tsum = 0;
+        static int tcnt = 0;
+        tsum += (t1 - t0);
+        tcnt++;
+        if ((tcnt % 4000) == 0) fprintf(stderr, "[shexp-time] n=%d avg_us=%.0f\n", tcnt, (double) tsum / tcnt);
+    }
     if (getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL && il < 64 && dumped[il] == 1) {
         dumped[il] = 2;
         char fn[256];
