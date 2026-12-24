@@ -788,6 +788,7 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                     }
                 }
             }
+            if (getenv("MOESHIFT_CPU_SHEXP_SYNC") != NULL) [prev waitUntilCompleted];
             struct ggml_tensor input = *src;
             input.buffer = NULL;
             input.data = ids;
