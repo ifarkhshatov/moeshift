@@ -663,6 +663,21 @@ static _Atomic int g_op_hist[128];
 static _Atomic long long g_op_total = 0;
 
 int ggml_metal_op_encode(ggml_metal_op_t ctx, int idx) {
+    if (getenv("MOESHIFT_SKIP_OPS") != NULL) {
+        const struct ggml_tensor * tn0 = ctx->node(idx);
+        if (tn0->ne[1] == 1) {
+            const char * want = getenv("MOESHIFT_SKIP_OPS");
+            const char * nm = ggml_op_name(tn0->op);
+            const char * pp = want;
+            while (pp && *pp) {
+                const char * qq = strchr(pp, 44);
+                const size_t len = qq ? (size_t) (qq - pp) : strlen(pp);
+                if (strlen(nm) == len && strncmp(nm, pp, len) == 0) return 1;
+                if (!qq) break;
+                pp = qq + 1;
+            }
+        }
+    }
     if (getenv("MOESHIFT_CPU_SHEXP") != NULL && getenv("MOESHIFT_CPU_SHEXP_NOSKIP") == NULL) {
         const struct ggml_tensor * tn = ctx->node(idx);
         if (tn->ne[1] == 1) {
