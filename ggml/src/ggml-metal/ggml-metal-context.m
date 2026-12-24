@@ -760,10 +760,16 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                 moe_dumped = 1;
                 for (int i = 0; i < gf->n_nodes; ++i) {
                     struct ggml_tensor * tn = gf->nodes[i];
-                    fprintf(stderr, "[graph] %4d %-16s %-26s [%lld,%lld,%lld,%lld] %s\n",
+                    fprintf(stderr, "[graph] %4d %-16s %-26s [%lld,%lld,%lld,%lld] %s",
                         i, ggml_op_name(tn->op), tn->name,
                         (long long) tn->ne[0], (long long) tn->ne[1], (long long) tn->ne[2], (long long) tn->ne[3],
                         (tn->flags & GGML_TENSOR_FLAG_COMPUTE) ? "C" : "-");
+                    if ((tn->op == GGML_OP_MUL_MAT || tn->op == GGML_OP_MUL_MAT_ID) && tn->src[0] && tn->src[1]) {
+                        fprintf(stderr, " a=%s %lldx%lld b=%s",
+                            ggml_type_name(tn->src[0]->type), (long long) tn->src[0]->ne[0], (long long) tn->src[0]->ne[1],
+                            ggml_type_name(tn->src[1]->type));
+                    }
+                    fprintf(stderr, "\n");
                 }
             }
         }
