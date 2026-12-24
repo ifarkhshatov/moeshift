@@ -600,7 +600,11 @@ static int moe_cpu_build(int il) {
         moe_cpu_be = ggml_backend_cpu_init();
         if (!moe_cpu_be) return -1;
         const char * nts = getenv("MOESHIFT_CPU_SHEXP_THREADS");
-        ggml_backend_cpu_set_n_threads(moe_cpu_be, nts ? atoi(nts) : 2);
+        const int nt = nts ? atoi(nts) : 2;
+        ggml_backend_cpu_set_n_threads(moe_cpu_be, nt);
+        struct ggml_threadpool_params tpp = ggml_threadpool_params_default(nt);
+        ggml_threadpool_t tp = ggml_threadpool_new(&tpp);
+        if (tp) ggml_backend_cpu_set_threadpool(moe_cpu_be, tp);
     }
     struct ggml_init_params ip = { 4 * 1024 * 1024, NULL, true };
     struct ggml_context * ctx = ggml_init(ip);
