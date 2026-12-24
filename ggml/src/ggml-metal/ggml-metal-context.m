@@ -869,9 +869,56 @@ static void moe_shexp_post(int il, uint64_t v, id<MTLSharedEvent> ev) {
 
 // Prepare the shared and resident work while the previous router runs.
 // Only the small ID mapping needs the router result on the CPU.
+static int cpu_find_node(const struct ggml_cgraph * gf, const char * nm, size_t len) {
+    for (int i = 0; i < gf->n_nodes; ++i) {
+        if (strncmp(gf->nodes[i]->name, nm, len) == 0) return i;
+    }
+    return -1;
+}
+
+static ggml_backend_t cpu_out_be = NULL;
+
+static void cpu_out_run(struct ggml_cgraph * gf) {
+    struct ggml_tensor * out = NULL;
+    for (int i = 0; i < gf->n_nodes; ++i) {
+        if (strncmp(gf->nodes[i]->name, "cpuout", 6) == 0) { out = gf->nodes[i]; break; }
+    }
+    if (!out || !out->src[0] || !out->src[1]) return;
+    struct ggml_tensor * wv  = out->src[0];
+    struct ggml_tensor * xin = out->src[1];
+    if (!wv->data || !xin->data || !out->data) return;
+    if (!cpu_out_be) {
+        cpu_out_be = ggml_backend_cpu_init();
+        if (!cpu_out_be) return;
+        const char * nts = getenv("MOESHIFT_CPU_OUT_THREADS");
+        ggml_backend_cpu_set_n_threads(cpu_out_be, nts ? atoi(nts) : 4);
+    }
+    struct ggml_init_params ip = { 2 * 1024 * 1024, NULL, true };
+    struct ggml_context * cc = ggml_init(ip);
+    if (!cc) return;
+    struct ggml_tensor * w = ggml_new_tensor_2d(cc, wv->type, wv->ne[0], wv->ne[1]);
+    w->data = wv->data;
+    struct ggml_tensor * x = ggml_new_tensor_2d(cc, GGML_TYPE_F32, xin->ne[0], 1);
+    ggml_set_input(x);
+    struct ggml_tensor * r = ggml_mul_mat(cc, w, x);
+    struct ggml_cgraph * cg = ggml_new_graph(cc);
+    ggml_build_forward_expand(cg, r);
+    ggml_gallocr_t al = ggml_gallocr_new(ggml_backend_get_default_buffer_type(cpu_out_be));
+    if (!al || !ggml_gallocr_alloc_graph(al, cg)) { ggml_free(cc); return; }
+    memcpy(x->data, xin->data, ggml_nbytes(x));
+    if (ggml_backend_graph_compute(cpu_out_be, cg) == GGML_STATUS_SUCCESS) {
+        memcpy(out->data, r->data, ggml_nbytes(out));
+    }
+    ggml_gallocr_free(al);
+    ggml_free(cc);
+}
+
 static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf, int map) {
     @autoreleasepool {
         ctx->decode_rows = gf->nodes[map]->ne[1];
+        const int cpuout_idx = getenv("MOESHIFT_CPU_OUT") != NULL ? cpu_find_node(gf, "cpuout", 6) : -1;
+        const int h_idx = cpuout_idx >= 0 ? cpu_find_node(gf, "result_norm", 11) : -1;
+        int precommitted = 0;
         if (getenv("MOESHIFT_CPU_SHEXP") != NULL) moe_shexp_collect(gf);
         if (getenv("MOESHIFT_CPU_EXP") != NULL) cpu_exp_collect(gf);
         if (getenv("MOESHIFT_DUMP_GRAPH")) {
@@ -1043,15 +1090,32 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                 les_io_lookup(data, &next);
                 if (epoch == next) les_io_signal(ticket, les_io_begin(ticket));
             }
-            prev = late ? late : encode_range(ctx, gf, split, end, false);
+            if (h_idx > split && h_idx < end) {
+                id<MTLCommandBuffer> cbA = encode_range(ctx, gf, split, h_idx + 1, false);
+                gpuprobe_cb(cbA);
+                [cbA commit];
+                [ctx->cmd_bufs_ext addObject:[cbA retain]];
+                id<MTLCommandBuffer> cbB = encode_range(ctx, gf, h_idx + 1, end, false);
+                gpuprobe_cb(cbB);
+                [cbB commit];
+                [ctx->cmd_bufs_ext addObject:[cbB retain]];
+                [cbA waitUntilCompleted];
+                cpu_out_run(gf);
+                prev = cbB;
+                precommitted = 1;
+            } else {
+                prev = late ? late : encode_range(ctx, gf, split, end, false);
+            }
             map = end;
             atomic_fetch_add(&g_cpuprobe_loop_us, ggml_time_us() - t_iter0);
             atomic_fetch_add(&g_cpuprobe_n, 1);
         }
         atomic_store(&g_gpuprobe_ph, 3);
-        gpuprobe_cb(prev);
-        [prev commit];
-        [ctx->cmd_bufs_ext addObject:[prev retain]];
+        if (!precommitted) {
+            gpuprobe_cb(prev);
+            [prev commit];
+            [ctx->cmd_bufs_ext addObject:[prev retain]];
+        }
         ctx->cmd_buf_last = prev;
     }
     return GGML_STATUS_SUCCESS;

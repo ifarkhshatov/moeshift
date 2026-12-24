@@ -562,7 +562,24 @@ llama_model_qwen4exp::graph::graph(const llama_model & model, const llm_graph_pa
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_lora_mm(model.output, cur, model.output_s);
+    if (getenv("MOESHIFT_CPU_OUT") != NULL && model.output->ne[1] >= 4096 && model.output_s == nullptr) {
+        const int64_t m = model.output->ne[1];
+        const int pct = atoi(getenv("MOESHIFT_CPU_OUT"));
+        const int64_t cut = m * (100 - pct) / 100;
+        struct ggml_tensor * w = model.output;
+        struct ggml_tensor * w_g = ggml_view_2d(ctx0, w, w->ne[0], cut, w->nb[1], 0);
+        struct ggml_tensor * w_c = ggml_view_2d(ctx0, w, w->ne[0], m - cut, w->nb[1], cut * w->nb[1]);
+        struct ggml_tensor * logits = ggml_new_tensor_1d(ctx0, GGML_TYPE_F32, m);
+        struct ggml_tensor * lg = ggml_mul_mat(ctx0, w_g, cur);
+        struct ggml_tensor * lv = ggml_view_1d(ctx0, logits, cut, 0);
+        ggml_cpy(ctx0, lg, lv);
+        struct ggml_tensor * lc = ggml_mul_mat(ctx0, w_c, cur);
+        ggml_set_name(lc, "cpuout");
+        ggml_build_forward_expand(gf, lc);
+        cur = logits;
+    } else {
+        cur = build_lora_mm(model.output, cur, model.output_s);
+    }
     cb(cur, "result_output", -1);
     res->t_logits = cur;
 
