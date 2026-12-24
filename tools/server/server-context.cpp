@@ -2589,6 +2589,9 @@ private:
     }
 
     void update_slots() {
+        static std::atomic<long long> srv_probe_dec_us{0};
+        static std::atomic<long long> srv_probe_smp_us{0};
+        static std::atomic<int> srv_probe_n{0};
         // check if all slots are idle
         {
             bool all_idle = true;
@@ -3412,7 +3415,9 @@ private:
                 batch.logits   + i,
             };
 
+            const int64_t t_dec0 = ggml_time_us();
             const int ret = llama_decode(ctx_tgt, batch_view);
+            srv_probe_dec_us += ggml_time_us() - t_dec0;
 
             metrics.on_decoded(slots);
 
@@ -3592,7 +3597,14 @@ private:
 
                 const int tok_idx = slot.i_batch - i;
 
+                const int64_t t_smp0 = ggml_time_us();
                 llama_token id = common_sampler_sample(slot.smpl.get(), slot.ctx_tgt, tok_idx);
+                srv_probe_smp_us += ggml_time_us() - t_smp0;
+                if ((++srv_probe_n % 64) == 0) {
+                    fprintf(stderr, "[srv_probe] n=%d decode=%.1fms sample=%.1fms\n",
+                        (int) srv_probe_n, (double) srv_probe_dec_us/1000.0, (double) srv_probe_smp_us/1000.0);
+                    srv_probe_dec_us = 0; srv_probe_smp_us = 0;
+                }
 
                 slot.i_batch = -1;
 
