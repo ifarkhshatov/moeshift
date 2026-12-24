@@ -1635,7 +1635,9 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
         cb(weights, "ffn_moe_weights_softmax", il);
     }
 
-    if (norm_w) {
+    // With qwen4_top8_softmax the weights already sum to 1, so the
+    // sum -> clamp -> div re-normalisation below is a no-op.
+    if (norm_w && !qwen4_top8_softmax) {
         weights = ggml_reshape_2d(ctx0, weights, n_expert_used, n_tokens);
 
         ggml_tensor * weights_sum = ggml_sum_rows(ctx0, weights); // [1, n_tokens]
