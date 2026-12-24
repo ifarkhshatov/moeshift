@@ -286,6 +286,14 @@ static void llama_tensor_dequantize_impl(
 //
 
 static bool tensor_allows_quantization(const llama_model_quantize_params * params, llm_arch arch, const ggml_tensor * tensor) {
+    // user-supplied per-tensor type overrides may target any tensor
+    // (routers, output.weight, or in COPY mode)
+    if (params->tt_overrides != nullptr && params->tt_overrides[0].pattern != nullptr) {
+        const std::string nm(ggml_get_name(tensor));
+        for (const auto * p = params->tt_overrides; p->pattern != nullptr; p++) {
+            if (std::regex_search(nm, std::regex(p->pattern))) return true;
+        }
+    }
     // trivial checks first -- no string ops needed
     if (params->only_copy)       return false;
 
@@ -667,6 +675,18 @@ static ggml_type llama_tensor_get_type(quantize_state_impl & qs, const llama_mod
     }
     if (params->output_tensor_type < GGML_TYPE_COUNT && tm.category == tensor_category::OUTPUT) {
         return params->output_tensor_type;
+    }
+
+    // user-supplied per-tensor overrides apply in any mode (including COPY)
+    if (!qs.tensor_type_patterns.empty()) {
+        const std::string tensor_name(tensor->name);
+        for (const auto & [pattern, qtype] : qs.tensor_type_patterns) {
+            if (std::regex_search(tensor_name, pattern)) {
+                LLAMA_LOG_WARN("%s: %-36s - applying manual override: %s -> %s\n",
+                               __func__, tensor_name.c_str(), ggml_type_name(tensor->type), ggml_type_name(qtype));
+                return qtype;
+            }
+        }
     }
 
     ggml_type new_type = default_type;
