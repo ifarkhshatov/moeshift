@@ -1537,11 +1537,21 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
         cb(logits, "ffn_moe_logits_biased", il);
     }
 
+    // Qwen4: the top-8 weights are re-normalised by their own sum, so softmax over the
+    // selected top-8 logits is mathematically identical to softmax over all experts
+    // followed by gather+normalise. Skipping the 256-way softmax also keeps the
+    // top-k order unchanged (softmax is monotone).
+    const bool qwen4_top8_softmax =
+        arch == LLM_ARCH_QWEN4EXP &&
+        gating_op == LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX &&
+        exp_probs_b == nullptr &&
+        hparams.n_expert_groups <= 1;
+
     ggml_tensor * probs = nullptr;
     switch (gating_op) {
         case LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX:
             {
-                probs = ggml_soft_max(ctx0, logits); // [n_expert, n_tokens]
+                probs = qwen4_top8_softmax ? logits : ggml_soft_max(ctx0, logits); // [n_expert, n_tokens]
             } break;
         case LLAMA_EXPERT_GATING_FUNC_TYPE_SIGMOID:
             {
@@ -1618,7 +1628,7 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
     cb(weights, "ffn_moe_weights", il);
 
 
-    if (gating_op == LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX_WEIGHT) {
+    if (gating_op == LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX_WEIGHT || qwen4_top8_softmax) {
         weights = ggml_reshape_2d(ctx0, weights, n_expert_used, n_tokens);
         weights = ggml_soft_max(ctx0, weights); // [n_expert_used, n_tokens]
         weights = ggml_reshape_3d(ctx0, weights, 1, n_expert_used, n_tokens);
