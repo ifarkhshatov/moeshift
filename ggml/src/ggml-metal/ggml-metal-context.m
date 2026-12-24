@@ -550,6 +550,18 @@ static void encode_ops(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int
     encode_ops_raw(ctx, gf, first, end, cmd, offset);
 }
 
+static int g_cbsplit_n = 0;
+
+static void cbsplit_cb(id<MTLCommandBuffer> cb, int a, int b) {
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> c) {
+        if (c.status == MTLCommandBufferStatusCompleted && g_cbsplit_n < 900) {
+            g_cbsplit_n++;
+            const double dt = (c.GPUEndTime - c.GPUStartTime) * 1e3;
+            fprintf(stderr, "[cbsplit] %d..%d %.3f ms\n", a, b, dt);
+        }
+    }];
+}
+
 static id<MTLCommandBuffer> encode_range(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int end, bool ahead) {
     id<MTLCommandQueue> queue = ggml_metal_device_get_queue(ctx->dev);
     id<MTLCommandBuffer> cmd = [queue commandBufferWithUnretainedReferences];
@@ -561,6 +573,35 @@ static id<MTLCommandBuffer> encode_range(ggml_metal_t ctx, struct ggml_cgraph * 
         uint64_t value = 0;
         void * ticket = les_io_lookup(gf->nodes[missing]->src[0]->data, &value);
         if (ticket) les_io_encode_wait(ticket, value + ahead, cmd);
+    }
+    {
+        const char * cbs = getenv("MOESHIFT_CBSPLIT");
+        if (cbs != NULL) {
+            const int nsplit = atoi(cbs);
+            if (nsplit > 1 && end - first > 1) {
+                const int per = (end - first + nsplit - 1) / nsplit;
+                id<MTLCommandBuffer> last = nil;
+                for (int a = first; a < end; a += per) {
+                    const int b = (a + per < end) ? (a + per) : end;
+                    id<MTLCommandBuffer> pc = [queue commandBufferWithUnretainedReferences];
+                    if (a == first) {
+                        if (first > 0 && is_decode_map(gf->nodes[first-1])) {
+                            [pc encodeWaitForEvent:ctx->mapped value:ctx->router_value];
+                        }
+                        if (missing < end) {
+                            uint64_t value = 0;
+                            void * ticket = les_io_lookup(gf->nodes[missing]->src[0]->data, &value);
+                            if (ticket) les_io_encode_wait(ticket, value + ahead, pc);
+                        }
+                    }
+                    encode_ops(ctx, gf, a, b, pc, QWEN4_ROUTER_BYTES);
+                    cbsplit_cb(pc, a, b);
+                    if (b < end) [pc commit];
+                    last = pc;
+                }
+                return last;
+            }
+        }
     }
     if (ctx->shexp_wait && ctx->shexp_ev) {
         int wa = end;
