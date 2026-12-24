@@ -1006,6 +1006,13 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                 p.fun(&slots, &input, &prediction, 0, 1, p.userdata);
             }
             if (!table) ctx->mapped.signaledValue = ctx->router_value;
+            if (getenv("MOESHIFT_CPU_EXP") != NULL) {
+                const int n_cpu = atoi(getenv("MOESHIFT_CPU_EXP"));
+                const int il = moe_shexp_layer_of(t->name);
+                if (n_cpu > 0 && il >= 0 && (int) count > n_cpu) {
+                    cpu_exp_run(il, ids + ((int) count - n_cpu), n_cpu);
+                }
+            }
             if (getenv("MOESHIFT_CPU_SHEXP") != NULL && ctx->shexp_ev) {
                 const int silk = moe_shexp_layer_of(t->name);
                 moe_shexp_seq = shexp_val;
