@@ -157,6 +157,8 @@ ggml_metal_op_t ggml_metal_op_init(
         debug_graph,
         debug_fusion);
 
+    if (getenv("MOESHIFT_FORCE_QWEN4") != NULL) { res->qwen4 = true; }
+
     return res;
 }
 
