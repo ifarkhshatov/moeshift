@@ -640,19 +640,20 @@ static int moe_shexp_run(int il, int nth) {
     if (!x) return 0;
     if (il == 0 && d < 4) fprintf(stderr, "[shexp] il0 xt=%d xne=(%lld,%lld) x0=%.4f %.4f %.4f\n",
         (int) L->x->type, (long long) L->x->ne[0], (long long) L->x->ne[1], x[0], x[1], x[2]);
-    static int dumped = 0;
-    if (il == 2 && dumped == 0 && getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL) {
-        dumped = 1;
-        FILE * f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_x.bin", "wb");
-        if (f) { fwrite(x, 1, 2048 * 4, f); fclose(f); }
-        f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_wg.bin", "wb");
-        if (f) { fwrite(L->wg->data, 1, 512 * 64 * 34, f); fclose(f); }
-        f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_wu.bin", "wb");
-        if (f) { fwrite(L->wu->data, 1, 512 * 64 * 34, f); fclose(f); }
-        f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_wd.bin", "wb");
-        if (f) { fwrite(L->wd->data, 1, 2048 * 16 * 34, f); fclose(f); }
-        f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_wgi.bin", "wb");
-        if (f) { fwrite(L->wgi->data, 1, 2048 * 4, f); fclose(f); }
+    static int dumped[64];
+    if (getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL && il < 64 && dumped[il] == 0) {
+        dumped[il] = 1;
+        char fn[256];
+        snprintf(fn, sizeof(fn), "/Users/ildarfarkhshatov/pi-bench/dbg_x_%d.bin", il);
+        FILE * f = fopen(fn, "wb"); if (f) { fwrite(x, 1, 2048 * 4, f); fclose(f); }
+        snprintf(fn, sizeof(fn), "/Users/ildarfarkhshatov/pi-bench/dbg_wg_%d.bin", il);
+        f = fopen(fn, "wb"); if (f) { fwrite(L->wg->data, 1, 512 * 64 * 34, f); fclose(f); }
+        snprintf(fn, sizeof(fn), "/Users/ildarfarkhshatov/pi-bench/dbg_wu_%d.bin", il);
+        f = fopen(fn, "wb"); if (f) { fwrite(L->wu->data, 1, 512 * 64 * 34, f); fclose(f); }
+        snprintf(fn, sizeof(fn), "/Users/ildarfarkhshatov/pi-bench/dbg_wd_%d.bin", il);
+        f = fopen(fn, "wb"); if (f) { fwrite(L->wd->data, 1, 2048 * 16 * 34, f); fclose(f); }
+        snprintf(fn, sizeof(fn), "/Users/ildarfarkhshatov/pi-bench/dbg_wgi_%d.bin", il);
+        f = fopen(fn, "wb"); if (f) { fwrite(L->wgi->data, 1, 2048 * 4, f); fclose(f); }
     }
     const int64_t t0 = ggml_time_us();
     memcpy(moe_cpu_x[il]->data, x, 2048 * sizeof(float));
@@ -660,10 +661,11 @@ static int moe_shexp_run(int il, int nth) {
     if (st != GGML_STATUS_SUCCESS) return 0;
     const int64_t t1 = ggml_time_us();
     memcpy(L->out->data, moe_cpu_out[il]->data, 2048 * sizeof(float));
-    if (il == 2 && dumped == 1 && getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL) {
-        dumped = 2;
-        FILE * f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_out.bin", "wb");
-        if (f) { fwrite(moe_cpu_out[il]->data, 1, 2048 * 4, f); fclose(f); }
+    if (getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL && il < 64 && dumped[il] == 1) {
+        dumped[il] = 2;
+        char fn[256];
+        snprintf(fn, sizeof(fn), "/Users/ildarfarkhshatov/pi-bench/dbg_out_%d.bin", il);
+        FILE * f = fopen(fn, "wb"); if (f) { fwrite(moe_cpu_out[il]->data, 1, 2048 * 4, f); fclose(f); }
     }
     if (il == 0 && d < 4) {
         const float * op = (const float *) moe_cpu_out[il]->data;
