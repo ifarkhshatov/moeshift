@@ -641,7 +641,7 @@ static int moe_shexp_run(int il, int nth) {
     if (il == 0 && d < 4) fprintf(stderr, "[shexp] il0 xt=%d xne=(%lld,%lld) x0=%.4f %.4f %.4f\n",
         (int) L->x->type, (long long) L->x->ne[0], (long long) L->x->ne[1], x[0], x[1], x[2]);
     static int dumped = 0;
-    if (il == 1 && dumped == 0 && getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL) {
+    if (il == 2 && dumped == 0 && getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL) {
         dumped = 1;
         FILE * f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_x.bin", "wb");
         if (f) { fwrite(x, 1, 2048 * 4, f); fclose(f); }
@@ -660,7 +660,7 @@ static int moe_shexp_run(int il, int nth) {
     if (st != GGML_STATUS_SUCCESS) return 0;
     const int64_t t1 = ggml_time_us();
     memcpy(L->out->data, moe_cpu_out[il]->data, 2048 * sizeof(float));
-    if (il == 1 && dumped == 1 && getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL) {
+    if (il == 2 && dumped == 1 && getenv("MOESHIFT_CPU_SHEXP_DUMP") != NULL) {
         dumped = 2;
         FILE * f = fopen("/Users/ildarfarkhshatov/pi-bench/dbg_out.bin", "wb");
         if (f) { fwrite(moe_cpu_out[il]->data, 1, 2048 * 4, f); fclose(f); }
