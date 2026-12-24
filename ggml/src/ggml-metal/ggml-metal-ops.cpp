@@ -669,7 +669,7 @@ int ggml_metal_op_sample(ggml_metal_op_t ctx) {
 }
 
 int ggml_metal_op_encode(ggml_metal_op_t ctx, int idx) {
-    if (ctx->qwen4 && strncmp(ctx->node(idx)->name, "cpuout", 6) == 0) return 1;
+    if (ctx->qwen4 && (strncmp(ctx->node(idx)->name, "cpuout", 6) == 0 || strncmp(ctx->node(idx)->name, "cpuq", 4) == 0)) return 1;
     if (getenv("MOESHIFT_SKIP_OPS") != NULL) {
         const struct ggml_tensor * tn0 = ctx->node(idx);
         if (tn0->ne[1] == 1) {

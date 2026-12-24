@@ -85,6 +85,8 @@ struct ggml_metal {
     int decode_rows;
 
     id<MTLSharedEvent> shexp_ev;
+    id<MTLSharedEvent> cq_sig;
+    id<MTLSharedEvent> cq_done;
     uint64_t shexp_wait;
     id<MTLSharedEvent> shexp_x_ev;
 
@@ -499,7 +501,7 @@ static int next_missing(struct ggml_cgraph * gf, int from, int end) {
 }
 
 static int g_tclass_op[4096];
-static void encode_ops(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int end,
+static void encode_ops_raw(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int end,
                        id<MTLCommandBuffer> cmd, size_t offset) {
     ggml_metal_op_t ops = ggml_metal_op_init(ctx->dev, cmd, gf, first, end, ctx->use_fusion,
             ctx->use_concurrency, ctx->capture_started, ctx->debug_graph, ctx->debug_fusion);
@@ -515,6 +517,37 @@ static void encode_ops(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int
         atomic_fetch_add(&g_gpuprobe_ops, 1);
     }
     ggml_metal_op_free(ops);
+}
+
+static void cq_post(struct ggml_tensor * node, uint64_t v, id<MTLSharedEvent> sig, id<MTLSharedEvent> done);
+static void cpu_split_run(struct ggml_tensor * out);
+
+static void encode_ops(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int end,
+                       id<MTLCommandBuffer> cmd, size_t offset) {
+    if (ctx->cq_sig && ctx->cq_done && end > first) {
+        int sig_i = -1, cat_i = -1;
+        for (int i = first; i < end; ++i) {
+            const char * nm = gf->nodes[i]->name;
+            if (sig_i < 0 && strncmp(nm, "cpusig", 6) == 0) sig_i = i;
+            if (sig_i >= 0 && cat_i < 0 && strncmp(nm, "cpucat", 6) == 0) cat_i = i;
+        }
+        if (sig_i >= 0 && cat_i > sig_i) {
+            struct ggml_tensor * cq = NULL;
+            for (int i = sig_i; i < cat_i; ++i) {
+                if (strncmp(gf->nodes[i]->name, "cpuq", 4) == 0) { cq = gf->nodes[i]; break; }
+            }
+            static uint64_t cq_seq = 0;
+            const uint64_t v = ++cq_seq;
+            if (cq) cq_post(cq, v, ctx->cq_sig, ctx->cq_done);
+            encode_ops_raw(ctx, gf, first, sig_i, cmd, offset);
+            [cmd encodeSignalEvent:ctx->cq_sig value:v];
+            encode_ops_raw(ctx, gf, sig_i, cat_i, cmd, offset);
+            [cmd encodeWaitForEvent:ctx->cq_done value:v];
+            encode_ops_raw(ctx, gf, cat_i, end, cmd, offset);
+            return;
+        }
+    }
+    encode_ops_raw(ctx, gf, first, end, cmd, offset);
 }
 
 static id<MTLCommandBuffer> encode_range(ggml_metal_t ctx, struct ggml_cgraph * gf, int first, int end, bool ahead) {
@@ -878,11 +911,7 @@ static int cpu_find_node(const struct ggml_cgraph * gf, const char * nm, size_t 
 
 static ggml_backend_t cpu_out_be = NULL;
 
-static void cpu_out_run(struct ggml_cgraph * gf) {
-    struct ggml_tensor * out = NULL;
-    for (int i = 0; i < gf->n_nodes; ++i) {
-        if (strncmp(gf->nodes[i]->name, "cpuout", 6) == 0) { out = gf->nodes[i]; break; }
-    }
+static void cpu_split_run(struct ggml_tensor * out) {
     if (!out || !out->src[0] || !out->src[1]) return;
     struct ggml_tensor * wv  = out->src[0];
     struct ggml_tensor * xin = out->src[1];
@@ -919,6 +948,55 @@ static void cpu_out_run(struct ggml_cgraph * gf) {
     ggml_free(cc);
 }
 
+static void cpu_out_run(struct ggml_cgraph * gf) {
+    for (int i = 0; i < gf->n_nodes; ++i) {
+        if (strncmp(gf->nodes[i]->name, "cpuout", 6) == 0) { cpu_split_run(gf->nodes[i]); return; }
+    }
+}
+
+#include <pthread.h>
+static pthread_t cq_wt;
+static pthread_mutex_t cq_wm = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cq_wc = PTHREAD_COND_INITIALIZER;
+static int cq_job_ready = 0;
+static struct ggml_tensor * cq_job_node = NULL;
+static uint64_t cq_job_val = 0;
+static id<MTLSharedEvent> cq_job_sig = nil;
+static id<MTLSharedEvent> cq_job_done = nil;
+static int cq_wstop = 0;
+
+static void * cq_worker_main(void * arg) {
+    (void) arg;
+    for (;;) {
+        pthread_mutex_lock(&cq_wm);
+        while (!cq_job_ready && !cq_wstop) pthread_cond_wait(&cq_wc, &cq_wm);
+        if (cq_wstop) { pthread_mutex_unlock(&cq_wm); break; }
+        cq_job_ready = 0;
+        struct ggml_tensor * node = cq_job_node;
+        const uint64_t v = cq_job_val;
+        id<MTLSharedEvent> sig = cq_job_sig;
+        id<MTLSharedEvent> done = cq_job_done;
+        pthread_mutex_unlock(&cq_wm);
+        while (sig.signaledValue < v) { }
+        cpu_split_run(node);
+        done.signaledValue = v;
+    }
+    return NULL;
+}
+
+static void cq_post(struct ggml_tensor * node, uint64_t v, id<MTLSharedEvent> sig, id<MTLSharedEvent> done) {
+    static int started = 0;
+    if (!started) { started = 1; pthread_create(&cq_wt, NULL, cq_worker_main, NULL); }
+    pthread_mutex_lock(&cq_wm);
+    cq_job_node = node;
+    cq_job_val = v;
+    cq_job_sig = sig;
+    cq_job_done = done;
+    cq_job_ready = 1;
+    pthread_cond_signal(&cq_wc);
+    pthread_mutex_unlock(&cq_wm);
+}
+
 static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf, int map) {
     @autoreleasepool {
         ctx->decode_rows = gf->nodes[map]->ne[1];
@@ -953,6 +1031,8 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             if (ctx->router) ctx->mapped = [device newSharedEvent];
             if (ctx->router) ctx->shexp_ev = [device newSharedEvent];
             if (ctx->router) ctx->shexp_x_ev = [device newSharedEvent];
+            if (ctx->router) ctx->cq_sig = [device newSharedEvent];
+            if (ctx->router) ctx->cq_done = [device newSharedEvent];
         }
         if (!ctx->router || !ctx->mapped) {
             GGML_LOG_ERROR("%s: failed to allocate router synchronization resources\n", __func__);

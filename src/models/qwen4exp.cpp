@@ -283,7 +283,25 @@ std::unique_ptr<llm_graph_context> llama_model_qwen4exp::build_arch_graph(const 
 std::pair<ggml_tensor *, ggml_tensor *> llama_model_qwen4exp::graph::build_projection_pair(
         ggml_tensor * a, ggml_tensor * b, ggml_tensor * x, int64_t n_second,
         ggml_tensor * a_scale, ggml_tensor * b_scale) {
-    auto * projected = build_lora_mm(a, x, a_scale);
+    struct ggml_tensor * projected;
+    if (getenv("MOESHIFT_CPU_QKV") != NULL && b == nullptr && a_scale == nullptr &&
+            a->ne[2] == 1 && a->ne[3] == 1 && a->ne[1] >= 4096 &&
+            x->ne[1] == 1 && x->ne[2] == 1 && x->ne[3] == 1) {
+        const int64_t m = a->ne[1];
+        const int pct = atoi(getenv("MOESHIFT_CPU_QKV"));
+        const int64_t cut = m * (100 - pct) / 100;
+        struct ggml_tensor * w_g = ggml_view_2d(ctx0, a, a->ne[0], cut, a->nb[1], 0);
+        struct ggml_tensor * w_c = ggml_view_2d(ctx0, a, a->ne[0], m - cut, a->nb[1], cut * a->nb[1]);
+        struct ggml_tensor * lg = ggml_mul_mat(ctx0, w_g, x);
+        struct ggml_tensor * lc = ggml_mul_mat(ctx0, w_c, x);
+        ggml_set_name(lg, "cpusig");
+        ggml_set_name(lc, "cpuq");
+        ggml_build_forward_expand(gf, lc);
+        projected = ggml_concat(ctx0, lg, lc, 0);
+        ggml_set_name(projected, "cpucat");
+    } else {
+        projected = build_lora_mm(a, x, a_scale);
+    }
     if (b) {
         return { projected, build_lora_mm(b, x, b_scale) };
     }
