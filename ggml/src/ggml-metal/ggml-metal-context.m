@@ -508,19 +508,26 @@ static id<MTLCommandBuffer> encode_range(ggml_metal_t ctx, struct ggml_cgraph * 
     if (first > 0 && is_decode_map(gf->nodes[first-1])) {
         [cmd encodeWaitForEvent:ctx->mapped value:ctx->router_value];
     }
-    if (ctx->shexp_wait && ctx->shexp_ev) {
-        [cmd encodeWaitForEvent:ctx->shexp_ev value:ctx->shexp_wait];
-        static int wprinted = 0;
-        if (wprinted < 14) { wprinted++; fprintf(stderr, "[shexp-wait] first=%d end=%d val=%llu\n", first, end, (unsigned long long) ctx->shexp_wait); }
-        ctx->shexp_wait = 0;
-    }
     const int missing = next_missing(gf, first, end);
     if (missing < end) {
         uint64_t value = 0;
         void * ticket = les_io_lookup(gf->nodes[missing]->src[0]->data, &value);
         if (ticket) les_io_encode_wait(ticket, value + ahead, cmd);
     }
-    encode_ops(ctx, gf, first, end, cmd, QWEN4_ROUTER_BYTES);
+    if (ctx->shexp_wait && ctx->shexp_ev) {
+        int wa = end;
+        for (int i = first; i < end; ++i) {
+            if (strncmp(gf->nodes[i]->name, "ffn_out-", 8) == 0) { wa = i; break; }
+        }
+        if (wa > first) encode_ops(ctx, gf, first, wa, cmd, QWEN4_ROUTER_BYTES);
+        [cmd encodeWaitForEvent:ctx->shexp_ev value:ctx->shexp_wait];
+        static int wprinted = 0;
+        if (wprinted < 14) { wprinted++; fprintf(stderr, "[shexp-wait] at=%d range=%d..%d val=%llu\n", wa, first, end, (unsigned long long) ctx->shexp_wait); }
+        ctx->shexp_wait = 0;
+        if (wa < end) encode_ops(ctx, gf, wa, end, cmd, QWEN4_ROUTER_BYTES);
+    } else {
+        encode_ops(ctx, gf, first, end, cmd, QWEN4_ROUTER_BYTES);
+    }
     return cmd;
 }
 
@@ -593,7 +600,7 @@ static int moe_cpu_build(int il) {
         moe_cpu_be = ggml_backend_cpu_init();
         if (!moe_cpu_be) return -1;
         const char * nts = getenv("MOESHIFT_CPU_SHEXP_THREADS");
-        ggml_backend_cpu_set_n_threads(moe_cpu_be, nts ? atoi(nts) : 4);
+        ggml_backend_cpu_set_n_threads(moe_cpu_be, nts ? atoi(nts) : 2);
     }
     struct ggml_init_params ip = { 4 * 1024 * 1024, NULL, true };
     struct ggml_context * ctx = ggml_init(ip);
