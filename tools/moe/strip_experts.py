@@ -89,6 +89,8 @@ def main() -> int:
     for name, field in reader.fields.items():
         if name == "general.architecture" or name.startswith("GGUF."):
             continue
+        if name in ("split.no", "split.count", "split.tensors.count"):
+            continue
         vtype = field.types[0]
         sub_type = field.types[-1] if vtype == GGUFValueType.ARRAY else None
         writer.add_key_value(name, field.contents(), vtype, sub_type=sub_type)
