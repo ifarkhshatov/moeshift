@@ -1416,12 +1416,12 @@ enum ggml_status ggml_metal_graph_compute(ggml_metal_t ctx, struct ggml_cgraph *
     }
     st = compute_prefill(ctx, gf);
 probe_done:
+    probe_self_us += ggml_time_us() - t_enter_us;
     if (getenv("MOESHIFT_GPU_PROBE") && (++probe_c % 64) == 0) {
         const double now = ggml_time_us() / 1000.0;
         const long long ns = atomic_load(&g_gpuprobe_ns), n = atomic_load(&g_gpuprobe_n);
         const long long op = atomic_load(&g_gpuprobe_ops);
         const long long dsp = atomic_load(&ggml_metal_dispatch_count);
-        probe_self_us += (long long)(now * 1000.0) - t_enter_us;
         if (probe_t0 > 0) {
             fprintf(stderr, "[gpu_probe] calls=%d dt_wall=%.0fms self=%.0fms busy=%.1fms bufs=%lld avg=%.3fms ops=%lld opms=%.4f dsp=%lld dms=%.4f\n",
                 probe_c, now - probe_t0, (double) probe_self_us/1000.0, (double)(ns - probe_ns0)/1e6, n - probe_n0,
