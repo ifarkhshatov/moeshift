@@ -1277,7 +1277,8 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
         }
         ctx->cmd_buf_last = prev;
     }
-    if (const char * dtn = getenv("MOESHIFT_DUMP_TENSOR")) {
+    const char * dtn = getenv("MOESHIFT_DUMP_TENSOR");
+    if (dtn) {
         static int dtn_done = 0;
         if (!dtn_done) {
             [ctx->cmd_buf_last waitUntilCompleted];
