@@ -11564,6 +11564,126 @@ template [[host_name("kernel_mul_mv_id_q4_K_f32")]]    kernel kernel_mul_mv_id_t
 template [[host_name("kernel_mul_mv_id_q5_K_f32")]]    kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_q5_K_f32_impl   <N_R0_Q5_K>>>;
 template [[host_name("kernel_mul_mv_id_q6_K_f32")]]    kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_q6_K_f32_impl   <N_R0_Q6_K>>>;
 template [[host_name("kernel_mul_mv_id_iq1_s_f32")]]   kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq1_s_f32_impl  <N_R0_IQ1_S>>>;
+template<int nr0, typename args_t>
+void kernel_mul_mv_iq1_m_f32_v2_impl(
+        args_t args,
+        device const char * src0,
+        device const char * src1,
+        device       char * dst,
+        threadgroup  char * shmem,
+        uint3  tgpig,
+        ushort tiisg,
+        ushort sgitg) {
+    const short NSG = FC_mul_mv_nsg;
+
+    const int nb = args.ne00/QK_K;
+
+    const int r0 = tgpig.x;
+    const int r1 = tgpig.y;
+    const int im = tgpig.z;
+
+    const int first_row = (r0 * NSG + sgitg) * nr0;
+
+    const uint i12 = im%FC_mul_mv_ne12;
+    const uint i13 = im/FC_mul_mv_ne12;
+
+    const uint64_t offset0 = first_row*args.nb01 + (i12/FC_mul_mv_r2)*args.nb02 + (i13/FC_mul_mv_r3)*args.nb03;
+    const uint64_t offset1 =        r1*args.nb11 + (i12        )*args.nb12 + (i13        )*args.nb13;
+
+    device const block_iq1_m * x = (device const block_iq1_m *) (src0 + offset0);
+    device const float       * y = (device const float       *) (src1 + offset1);
+
+    float sumf[nr0];
+    for (int r = 0; r < nr0; ++r) {
+        sumf[r] = 0.f;
+    }
+
+    const int nb32 = nb * (QK_K / 32);
+    const short ix = tiisg;
+
+    device const float * y4 = y + 32 * ix;
+
+    for (int ib32 = ix; ib32 < nb32; ib32 += 32) {
+        // vectorized activation load: 8 x float4
+        device const float4 * y4v = (device const float4 *) y4;
+        const float4 v0 = y4v[0];
+        const float4 v1 = y4v[1];
+        const float4 v2 = y4v[2];
+        const float4 v3 = y4v[3];
+        const float4 v4 = y4v[4];
+        const float4 v5 = y4v[5];
+        const float4 v6 = y4v[6];
+        const float4 v7 = y4v[7];
+
+        float yl[32];
+        yl[ 0]=v0.x; yl[ 1]=v0.y; yl[ 2]=v0.z; yl[ 3]=v0.w;
+        yl[ 4]=v1.x; yl[ 5]=v1.y; yl[ 6]=v1.z; yl[ 7]=v1.w;
+        yl[ 8]=v2.x; yl[ 9]=v2.y; yl[10]=v2.z; yl[11]=v2.w;
+        yl[12]=v3.x; yl[13]=v3.y; yl[14]=v3.z; yl[15]=v3.w;
+        yl[16]=v4.x; yl[17]=v4.y; yl[18]=v4.z; yl[19]=v4.w;
+        yl[20]=v5.x; yl[21]=v5.y; yl[22]=v5.z; yl[23]=v5.w;
+        yl[24]=v6.x; yl[25]=v6.y; yl[26]=v6.z; yl[27]=v6.w;
+        yl[28]=v7.x; yl[29]=v7.y; yl[30]=v7.z; yl[31]=v7.w;
+
+        const float4 s01 = v0 + v1;
+        const float4 s23 = v2 + v3;
+        const float4 s45 = v4 + v5;
+        const float4 s67 = v6 + v7;
+        const float sumy0 = (s01.x + s01.y) + (s01.z + s01.w);
+        const float sumy1 = (s23.x + s23.y) + (s23.z + s23.w);
+        const float sumy2 = (s45.x + s45.y) + (s45.z + s45.w);
+        const float sumy3 = (s67.x + s67.y) + (s67.z + s67.w);
+
+        const int ibl = ib32 / (QK_K / 32);
+        const int ib  = ib32 % (QK_K / 32);
+
+        device const block_iq1_m * xr = x + ibl;
+        device const uint8_t  * qs = xr->qs + 4 * ib;
+        device const uint8_t  * qh = xr->qh + 2 * ib;
+        device const uint16_t * sc = (device const uint16_t *)xr->scales;
+
+        for (short row = 0; row < nr0; row++) {
+            iq1m_scale_t scale;
+            scale.u16 = (sc[0] >> 12) | ((sc[1] >> 8) & 0x00f0) | ((sc[2] >> 4) & 0x0f00) | (sc[3] & 0xf000);
+
+            const uint32_t g1 = iq1s_grid_gpu[qs[0] | ((qh[0] << 8) & 0x700)];
+            const uint32_t g2 = iq1s_grid_gpu[qs[1] | ((qh[0] << 4) & 0x700)];
+            const uint32_t g3 = iq1s_grid_gpu[qs[2] | ((qh[1] << 8) & 0x700)];
+            const uint32_t g4 = iq1s_grid_gpu[qs[3] | ((qh[1] << 4) & 0x700)];
+
+            float2 sum = {0.f, 0.f};
+            for (short j = 0; j < 4; ++j) {
+                const uint sh = 8*j;
+                sum[0] += yl[j+ 0] * (float)((g1 >> sh) & 0xf) + yl[j+ 4] * (float)((g1 >> (sh+4)) & 0xf)
+                        + yl[j+ 8] * (float)((g2 >> sh) & 0xf) + yl[j+12] * (float)((g2 >> (sh+4)) & 0xf);
+                sum[1] += yl[j+16] * (float)((g3 >> sh) & 0xf) + yl[j+20] * (float)((g3 >> (sh+4)) & 0xf)
+                        + yl[j+24] * (float)((g4 >> sh) & 0xf) + yl[j+28] * (float)((g4 >> (sh+4)) & 0xf);
+            }
+            const float delta1 = sumy0 * (qh[0] & 0x08 ? -1 - IQ1M_DELTA : -1 + IQ1M_DELTA) + sumy1 * (qh[0] & 0x80 ? -1 - IQ1M_DELTA : -1 + IQ1M_DELTA);
+            const float delta2 = sumy2 * (qh[1] & 0x08 ? -1 - IQ1M_DELTA : -1 + IQ1M_DELTA) + sumy3 * (qh[1] & 0x80 ? -1 - IQ1M_DELTA : -1 + IQ1M_DELTA);
+
+            sumf[row] += (float)scale.f16 * ((sum[0] + delta1) * (2*((sc[ib/2] >> (6*(ib%2)+0)) & 7) + 1) +
+                                             (sum[1] + delta2) * (2*((sc[ib/2] >> (6*(ib%2)+3)) & 7) + 1));
+
+            sc += args.nb01/2;
+            qs += args.nb01;
+            qh += args.nb01;
+        }
+
+        y4 += 32 * 32;
+    }
+
+    device float * dst_f32 = (device float *) dst + (uint64_t)im*args.ne0*args.ne1 + (uint64_t)r1*args.ne0;
+
+    for (int row = 0; row < nr0 && first_row + row < args.ne0; ++row) {
+        float sum_all = simd_sum(sumf[row]);
+        if (tiisg == 0) {
+            dst_f32[first_row + row] = sum_all;
+        }
+    }
+}
+
+template [[host_name("kernel_mul_mv_id_iq1_m_f32_v2")]]   kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq1_m_f32_v2_impl   <N_R0_IQ1_M>>>;
 template [[host_name("kernel_mul_mv_id_iq1_m_f32")]]   kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq1_m_f32_impl  <N_R0_IQ1_M>>>;
 template [[host_name("kernel_mul_mv_id_iq2_xxs_f32")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq2_xxs_f32_impl<N_R0_IQ2_XXS>>>;
 template [[host_name("kernel_mul_mv_id_iq2_xs_f32")]]  kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq2_xs_f32_impl <N_R0_IQ2_XS>>>;
