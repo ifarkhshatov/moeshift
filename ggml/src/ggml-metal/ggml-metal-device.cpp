@@ -1262,6 +1262,7 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_id(ggml_m
         smem = 2048*sizeof(uint32_t);
         nr0 = 8;
     } else if (iqv2 != NULL && tsrc0 == GGML_TYPE_IQ1_M) {
+        nr0 = N_R0_IQ1_M;
         if (iqv2[0] == '3')      snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v3");
         else if (iqv2[0] == '4') snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v4");
         else                     snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v2");
