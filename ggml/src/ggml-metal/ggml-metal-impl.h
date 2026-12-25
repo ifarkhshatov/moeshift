@@ -110,22 +110,22 @@ struct ggml_metal_kargs_inkling_situ {
 #define N_R0_IQ1_S 4
 #define N_SG_IQ1_S 2
 
-#define N_R0_IQ1_M 4
+#define N_R0_IQ1_M 8
 #define N_SG_IQ1_M 2
 
-#define N_R0_IQ2_XXS 4
+#define N_R0_IQ2_XXS 8
 #define N_SG_IQ2_XXS 2
 
-#define N_R0_IQ2_XS 4
+#define N_R0_IQ2_XS 8
 #define N_SG_IQ2_XS 2
 
-#define N_R0_IQ2_S 4
+#define N_R0_IQ2_S 8
 #define N_SG_IQ2_S 2
 
-#define N_R0_IQ3_XXS 4
+#define N_R0_IQ3_XXS 8
 #define N_SG_IQ3_XXS 2
 
-#define N_R0_IQ3_S 4
+#define N_R0_IQ3_S 8
 #define N_SG_IQ3_S 2
 
 #define N_R0_IQ4_NL 2
