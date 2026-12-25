@@ -1280,8 +1280,8 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
     if (const char * dtn = getenv("MOESHIFT_DUMP_TENSOR")) {
         static int dtn_done = 0;
         if (!dtn_done) {
-            dtn_done = 1;
             [ctx->cmd_buf_last waitUntilCompleted];
+            int nd = 0;
             for (int i = 0; i < gf->n_nodes; ++i) {
                 struct ggml_tensor * tn = gf->nodes[i];
                 if (!strstr(dtn, tn->name)) continue;
@@ -1292,7 +1292,13 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
                     fwrite(tn->data, 1, ggml_nbytes(tn), f);
                     fclose(f);
                     fprintf(stderr, "[dump] %s %zu bytes -> %s\n", tn->name, (size_t) ggml_nbytes(tn), fn);
+                    nd++;
                 }
+            }
+            if (nd > 0) dtn_done = 1;
+            else {
+                static int dn = 0;
+                if (dn < 3) { dn++; fprintf(stderr, "[dump] no match among %d nodes (names: %s ... %s)\n", gf->n_nodes, gf->nodes[gf->n_nodes/2]->name, gf->nodes[gf->n_nodes-1]->name); }
             }
         }
     }
