@@ -1277,6 +1277,25 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
         }
         ctx->cmd_buf_last = prev;
     }
+    if (const char * dtn = getenv("MOESHIFT_DUMP_TENSOR")) {
+        static int dtn_done = 0;
+        if (!dtn_done) {
+            dtn_done = 1;
+            [ctx->cmd_buf_last waitUntilCompleted];
+            for (int i = 0; i < gf->n_nodes; ++i) {
+                struct ggml_tensor * tn = gf->nodes[i];
+                if (!strstr(dtn, tn->name)) continue;
+                char fn[256];
+                snprintf(fn, sizeof(fn), "/tmp/golden_%s.bin", tn->name);
+                FILE * f = fopen(fn, "wb");
+                if (f) {
+                    fwrite(tn->data, 1, ggml_nbytes(tn), f);
+                    fclose(f);
+                    fprintf(stderr, "[dump] %s %zu bytes -> %s\n", tn->name, (size_t) ggml_nbytes(tn), fn);
+                }
+            }
+        }
+    }
     return GGML_STATUS_SUCCESS;
 }
 
