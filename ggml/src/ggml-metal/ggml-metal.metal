@@ -13668,6 +13668,49 @@ kernel void kernel_qwen4_mix4(
     out[pos.y*512 + pos.x] = mixed * 0.25f;
 }
 
+
+// engine-300 P1: fused hc up-projection (q6_K, 8192x256) + sigmoid + mix4
+// one simdgroup per j (j in 0..2047); 4 rows c=0..3 per j.
+kernel void kernel_qwen4_hcq6k_up(
+        device const block_q6_K * weights,
+        device const float * lo,
+        device const float * x,
+        device float * out,
+        uint group [[threadgroup_position_in_grid]],
+        ushort lane [[thread_index_in_simdgroup]],
+        ushort sg [[simdgroup_index_in_threadgroup]]) {
+    const uint j = group*4 + sg;
+    if (j >= 2048) return;
+    float logits[4];
+    for (int c = 0; c < 4; ++c) {
+        device const block_q6_K & w = weights[c*2048 + j];
+        const float d = (float) w.d;
+        float s = 0.f;
+        const int l = (int) lane;
+        const int is = l / 16;
+        for (int n = 0; n < 2; ++n) {
+            device const uint8_t * ql = w.ql + n*64;
+            device const uint8_t * qh = w.qh + n*32;
+            device const int8_t  * sc = w.scales + n*8;
+            const int off = n*128 + l;
+            const int q1 = (int)((ql[l] & 0xF) | (((qh[l] >> 0) & 3) << 4)) - 32;
+            const int q2 = (int)((ql[l+32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) - 32;
+            const int q3 = (int)((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) - 32;
+            const int q4 = (int)((ql[l+32] >> 4) | (((qh[l] >> 6) & 3) << 4)) - 32;
+            s += d * ( (float) sc[is+0] * q1 * lo[off+ 0]
+                     + (float) sc[is+2] * q2 * lo[off+32]
+                     + (float) sc[is+4] * q3 * lo[off+64]
+                     + (float) sc[is+6] * q4 * lo[off+96] );
+        }
+        logits[c] = simd_sum(s);
+    }
+    if (lane == 0) {
+        float mixed = 0.f;
+        for (int c = 0; c < 4; ++c) mixed += x[c*2048 + j] * (1.0f / (1.0f + exp(-logits[c])));
+        out[j] = mixed * 0.25f;
+    }
+}
+
 kernel void kernel_qwen4_hc_mv(
         device const block_q8_0 * weights,
         device const float * lo,
