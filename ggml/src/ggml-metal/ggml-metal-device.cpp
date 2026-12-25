@@ -979,6 +979,7 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv(ggml_meta
         if (hcmode == 1)      { nr0 = 1; nsg = 1; suffix = "_qwen4_nr1"; }
         else if (hcmode == 2) { nr0 = 1; nsg = 2; suffix = "_qwen4_nr1"; }
         else if (hcmode == 3) { nr0 = 4; nsg = 2; suffix = "_qwen4_nr4"; }
+        else if (hcmode == 4) { nr0 = 1; nsg = 4; suffix = "_qwen4_nr1"; }
     }
 
     const int16_t r2 = (int16_t) (ne12 / ne02);
