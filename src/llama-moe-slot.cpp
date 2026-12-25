@@ -3105,6 +3105,39 @@ void llama_moe_slot_runtime::process(
     if (pimpl->shared_bank && !window_mode) {
         llama_moe_slot_runtime::impl::clear_layer_cache(state);
     }
+    // ---- fast path: single-token decode where all requested experts are already resident ----
+    // skips the per-call vectors (experts/slots/requested), protected-cache bookkeeping,
+    // lookahead/demand logic and the allocation loop entirely.
+    if (window_mode && n_rows == 1 && expert_ids->ne[1] == 1 &&
+        slot_ids->op_params[GGML_MOE_SLOT_MARKER_PARAM] == GGML_MOE_SLOT_MARKER) {
+        const int32_t * e = (const int32_t *) llama_moe_slot_runtime::impl::host_data(expert_ids);
+        int32_t * out = (int32_t *) llama_moe_slot_runtime::impl::host_data(slot_ids);
+        if (e && out) {
+            const int n_used = (int) expert_ids->ne[0];
+            bool all_hit = true;
+            for (int i = 0; i < n_used; ++i) {
+                const int32_t id = e[i];
+                if (id < 0 || id >= pimpl->n_expert || state.expert_to_slot[(size_t) id] < 0) {
+                    all_hit = false;
+                    break;
+                }
+            }
+            if (all_hit) {
+                const bool hits_tbl = !state.published.empty() && slot_ids->op_params[8] == GGML_QWEN4_HITS;
+                for (int i = 0; i < n_used; ++i) {
+                    const int32_t id = e[i];
+                    int32_t sl = state.expert_to_slot[(size_t) id];
+                    state.slot_age[(size_t) sl] = ++state.age;
+                    if (hits_tbl && state.published[(size_t) id] < 0) sl = -sl - 1;
+                    out[i] = sl;
+                }
+                if (state.decode_pack) {
+                    std::copy(state.expert_to_slot.begin(), state.expert_to_slot.end(), state.published.begin());
+                }
+                return;
+            }
+        }
+    }
     std::vector<int32_t> experts;
     {
         const int64_t t0 = now_ns();
