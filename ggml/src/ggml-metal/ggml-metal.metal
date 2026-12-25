@@ -13670,43 +13670,54 @@ kernel void kernel_qwen4_mix4(
 
 
 // engine-300 P1: fused hc up-projection (q6_K, 8192x256) + sigmoid + mix4
-// one simdgroup per j (j in 0..2047); 4 rows c=0..3 per j.
+// 1 threadgroup per j (2048 groups); 4 simdgroups = c=0..3 rows (c*2048+j).
 kernel void kernel_qwen4_hcq6k_up(
         device const block_q6_K * weights,
         device const float * lo,
         device const float * x,
         device float * out,
+        threadgroup float * sh [[threadgroup(0)]],
         uint group [[threadgroup_position_in_grid]],
         ushort lane [[thread_index_in_simdgroup]],
         ushort sg [[simdgroup_index_in_threadgroup]]) {
-    const uint j = group*4 + sg;
-    if (j >= 2048) return;
-    float logits[4];
-    for (int c = 0; c < 4; ++c) {
-        device const block_q6_K & w = weights[c*2048 + j];
-        const float d = (float) w.d;
-        float s = 0.f;
-        const int l = (int) lane;
-        const int is = l / 16;
-        for (int n = 0; n < 2; ++n) {
-            device const uint8_t * ql = w.ql + n*64;
-            device const uint8_t * qh = w.qh + n*32;
-            device const int8_t  * sc = w.scales + n*8;
-            const int off = n*128 + l;
-            const int q1 = (int)((ql[l] & 0xF) | (((qh[l] >> 0) & 3) << 4)) - 32;
-            const int q2 = (int)((ql[l+32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) - 32;
-            const int q3 = (int)((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) - 32;
-            const int q4 = (int)((ql[l+32] >> 4) | (((qh[l] >> 6) & 3) << 4)) - 32;
-            s += d * ( (float) sc[is+0] * q1 * lo[off+ 0]
-                     + (float) sc[is+2] * q2 * lo[off+32]
-                     + (float) sc[is+4] * q3 * lo[off+64]
-                     + (float) sc[is+6] * q4 * lo[off+96] );
+    const uint j = group;
+    const int c = (int) sg;
+    device const block_q6_K & w = weights[c*2048 + j];
+    const short tid = lane/2;
+    const short ix  = lane%2;
+    const short ip  = tid/8;
+    const short il  = tid%8;
+    const short l0  = 4*il;
+    const short is  = 8*ip + l0/16;
+    float s = 0.f;
+    if (ix == 0) {
+        device const uint8_t * q1 = w.ql + 64*ip + l0;
+        device const uint8_t * q2 = q1 + 32;
+        device const uint8_t * qh = w.qh + 32*ip + l0;
+        device const int8_t  * sc = w.scales + is;
+        device const float   * y  = lo + 128*ip + l0;
+        float yl[16];
+        for (short l = 0; l < 4; ++l) {
+            yl[4*l + 0] = y[l +  0];
+            yl[4*l + 1] = y[l + 32];
+            yl[4*l + 2] = y[l + 64];
+            yl[4*l + 3] = y[l + 96];
         }
-        logits[c] = simd_sum(s);
+        float4 sums = {0.f, 0.f, 0.f, 0.f};
+        for (short l = 0; l < 4; ++l) {
+            sums[0] += yl[4*l + 0] * ((int)((q1[l] & 0xF) | ((qh[l] & 0x03) << 4)) - 32);
+            sums[1] += yl[4*l + 1] * ((int)((q2[l] & 0xF) | ((qh[l] & 0x0C) << 2)) - 32);
+            sums[2] += yl[4*l + 2] * ((int)((q1[l] >> 4) | ((qh[l] & 0x30) << 0)) - 32);
+            sums[3] += yl[4*l + 3] * ((int)((q2[l] >> 4) | ((qh[l] & 0xC0) >> 2)) - 32);
+        }
+        s = (float) w.d * (sums[0]*sc[0] + sums[1]*sc[2] + sums[2]*sc[4] + sums[3]*sc[6]);
     }
-    if (lane == 0) {
+    const float gate = simd_sum(s);
+    if (lane == 0) sh[c] = gate;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg == 0 && lane == 0) {
         float mixed = 0.f;
-        for (int c = 0; c < 4; ++c) mixed += x[c*2048 + j] * (1.0f / (1.0f + exp(-logits[c])));
+        for (int cc = 0; cc < 4; ++cc) mixed += x[cc*2048 + j] * (1.0f / (1.0f + exp(-sh[cc])));
         out[j] = mixed * 0.25f;
     }
 }

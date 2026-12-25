@@ -425,7 +425,8 @@ static int ggml_metal_op_encode_impl(ggml_metal_op_t ctx, int idx) {
                     ggml_metal_encoder_set_buffer(ctx->enc, ggml_metal_get_buffer_id(node->src[1]), 1);
                     ggml_metal_encoder_set_buffer(ctx->enc, ggml_metal_get_buffer_id(node->src[2]), 2);
                     ggml_metal_encoder_set_buffer(ctx->enc, ggml_metal_get_buffer_id(node), 3);
-                    ggml_metal_encoder_dispatch_threadgroups(ctx->enc, 512, 1, 1, 128, 1, 1);
+                    ggml_metal_encoder_set_threadgroup_memory_size(ctx->enc, 16, 0);
+                    ggml_metal_encoder_dispatch_threadgroups(ctx->enc, 2048, 1, 1, 128, 1, 1);
                 } else if (kind == GGML_QWEN4_MIX4 || kind == GGML_QWEN4_MOE8) {
                     if (kind == GGML_QWEN4_MOE8 && node->src[2]) {
                         ggml_metal_encoder_set_buffer(ctx->enc, ggml_metal_get_buffer_id(node->src[2]), 3);
