@@ -1284,7 +1284,15 @@ static enum ggml_status decode_layers(ggml_metal_t ctx, struct ggml_cgraph * gf,
             int nd = 0;
             for (int i = 0; i < gf->n_nodes; ++i) {
                 struct ggml_tensor * tn = gf->nodes[i];
-                if (!strstr(dtn, tn->name)) continue;
+                int want = 0;
+                for (const char * w = dtn; *w; ) {
+                    const char * e = strchr(w, ',');
+                    const size_t wl = e ? (size_t) (e - w) : strlen(w);
+                    if (wl && strncmp(tn->name, w, wl) == 0) { want = 1; break; }
+                    if (!e) break;
+                    w = e + 1;
+                }
+                if (!want) continue;
                 char fn[256];
                 snprintf(fn, sizeof(fn), "/tmp/golden_%s.bin", tn->name);
                 FILE * f = fopen(fn, "wb");
