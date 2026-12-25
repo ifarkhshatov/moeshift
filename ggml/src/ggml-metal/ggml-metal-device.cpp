@@ -972,6 +972,15 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv(ggml_meta
         suffix = "_qwen4";
     }
 
+    if (qwen4 && ne11 == 1 && tsrc1 == GGML_TYPE_F32 && tsrc0 == GGML_TYPE_Q6_K &&
+            ((ne00 == 8192 && ne01 == 260) || (ne00 == 256 && ne01 == 8192))) {
+        const char * hcenv = getenv("MOESHIFT_Q6K_HC");
+        const int hcmode = hcenv ? atoi(hcenv) : 0;
+        if (hcmode == 1)      { nr0 = 1; nsg = 1; suffix = "_qwen4_nr1"; }
+        else if (hcmode == 2) { nr0 = 1; nsg = 2; suffix = "_qwen4_nr1"; }
+        else if (hcmode == 3) { nr0 = 4; nsg = 2; suffix = "_qwen4_nr4"; }
+    }
+
     const int16_t r2 = (int16_t) (ne12 / ne02);
     const int16_t r3 = (int16_t) (ne13 / ne03);
 

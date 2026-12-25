@@ -9047,6 +9047,22 @@ kernel void kernel_mul_mv_q6_K_f32(
     kernel_mul_mv_q6_K_f32_impl<N_R0_Q6_K, constant ggml_metal_kargs_mul_mv &>(args, src0, src1, dst, nullptr, tgpig, tiisg, sgitg);
 }
 
+template<ushort nr0>
+kernel void kernel_mul_mv_q6_K_f32_qwen4(
+        constant ggml_metal_kargs_mul_mv & args,
+        device const char * src0,
+        device const char * src1,
+        device       char * dst,
+        uint3  tgpig[[threadgroup_position_in_grid]],
+        ushort tiisg[[thread_index_in_simdgroup]],
+        ushort sgitg[[simdgroup_index_in_threadgroup]]) {
+
+    kernel_mul_mv_q6_K_f32_impl<nr0, constant ggml_metal_kargs_mul_mv &>(args, src0, src1, dst, nullptr, tgpig, tiisg, sgitg);
+}
+typedef decltype(kernel_mul_mv_q6_K_f32_qwen4<1>) q6k_qwen4_mv_t;
+template [[host_name("kernel_mul_mv_q6_K_f32_qwen4_nr1")]] kernel q6k_qwen4_mv_t kernel_mul_mv_q6_K_f32_qwen4<1>;
+template [[host_name("kernel_mul_mv_q6_K_f32_qwen4_nr4")]] kernel q6k_qwen4_mv_t kernel_mul_mv_q6_K_f32_qwen4<4>;
+
 // ======================= "True" 2-bit
 
 template<int nr0, typename args_t>
