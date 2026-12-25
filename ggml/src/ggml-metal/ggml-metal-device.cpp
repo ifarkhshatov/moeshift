@@ -976,6 +976,7 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv(ggml_meta
             ((ne00 == 8192 && ne01 == 260) || (ne00 == 256 && ne01 == 8192))) {
         const char * hcenv = getenv("MOESHIFT_Q6K_HC");
         const int hcmode = hcenv ? atoi(hcenv) : 2;
+        { static int q6dbg = 0; if (q6dbg < 8) { q6dbg++; fprintf(stderr, "[q6hc] match ne00=%lld ne01=%lld hcmode=%d\n", (long long) ne00, (long long) ne01, hcmode); } }
         if (hcmode == 1)      { nr0 = 1; nsg = 1; suffix = "_qwen4_nr1"; }
         else if (hcmode == 2) { nr0 = 1; nsg = 2; suffix = "_qwen4_nr1"; }
         else if (hcmode == 3) { nr0 = 4; nsg = 2; suffix = "_qwen4_nr4"; }
