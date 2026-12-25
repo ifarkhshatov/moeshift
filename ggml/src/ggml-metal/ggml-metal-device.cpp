@@ -1250,7 +1250,12 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_id(ggml_m
     }
 
     const char * iqv2 = getenv("MOESHIFT_IQ_V2");
-    if (iqv2 != NULL && tsrc0 == GGML_TYPE_IQ1_M) {
+    const char * iqtg = getenv("MOESHIFT_IQ_TG");
+    if (iqtg != NULL && tsrc0 == GGML_TYPE_IQ1_M) {
+        snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_tg");
+        smem = 2048*sizeof(uint32_t);
+        nr0 = 8;
+    } else if (iqv2 != NULL && tsrc0 == GGML_TYPE_IQ1_M) {
         if (iqv2[0] == '3') snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v3");
         else                snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v2");
     } else {
