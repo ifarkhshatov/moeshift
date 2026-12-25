@@ -2837,7 +2837,7 @@ int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx, int mapped) {
             ggml_metal_encoder_set_buffer(enc, bid_src1, 3);
             ggml_metal_encoder_set_buffer(enc, bid_dst,  4);
             ggml_metal_encoder_set_buffer(enc, bid_src2, 5);
-            const int64_t nr0f = N_R0_IQ1_M;
+            const int64_t nr0f = 8;
             const int64_t ne123f = (int64_t) ne20_eff*ne21;
             ggml_metal_encoder_dispatch_threadgroups(enc, (ne01 + nr0f*2 - 1)/(nr0f*2), 1, ne123f, 32, 2, 1);
             return 1;

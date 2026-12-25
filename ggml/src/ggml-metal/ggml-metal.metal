@@ -11733,7 +11733,7 @@ kernel void kernel_mul_mv_id_gateup_iq1_m(
         /*.r3   =*/ 1,
     };
 
-    kernel_mul_mv_iq1_m_gateup_impl<N_R0_IQ1_M, ggml_metal_kargs_mul_mv>(args0, src0g_cur, src0u_cur, src1_cur, dst_cur, shmem, tgpig, tiisg, sgitg);
+    kernel_mul_mv_iq1_m_gateup_impl<8, ggml_metal_kargs_mul_mv>(args0, src0g_cur, src0u_cur, src1_cur, dst_cur, shmem, tgpig, tiisg, sgitg);
 }
 
 typedef decltype(kernel_mul_mv_id<mmv_fn<kernel_mul_mv_t_t_disp<float, float>>>) kernel_mul_mv_id_t;
