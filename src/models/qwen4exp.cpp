@@ -352,6 +352,16 @@ ggml_tensor * llama_model_qwen4exp::graph::build_hc_mix(
         lo = build_lora_mm(w_down, xn);
     }
     lo = ggml_silu(ctx0, ggml_scale(ctx0, lo, 1.0f / (float) hc));
+    if (getenv("MOESHIFT_HCUP") != nullptr && use_35b() && hc == 4 && nt == 1 &&
+            w_up->type == GGML_TYPE_Q6_K && lo->ne[0] == 256 && ggml_is_contiguous(xn)) {
+        ggml_tensor * inputs[] = { w_up, lo, xn };
+        auto * mixed = ggml_custom_4d(ctx0, GGML_TYPE_F32, n_embd, nt, 1, 1, inputs, 3,
+                [](ggml_tensor * dst, int, int, void *) { (void) dst; }, 1, nullptr);
+        mixed->op_params[GGML_MOE_PIPELINE_PARAM] = GGML_QWEN4_HCUP;
+        cb(mixed, "hc_mixed", il);
+        if (inject) cb(*inject, "hc_inject", il);
+        return mixed;
+    }
     ggml_tensor * logits = build_lora_mm(w_up, lo);
     if (use_35b() && hc == 4 && ggml_is_contiguous(logits) && ggml_is_contiguous(xn)) {
         // Keep the low-rank input live through the fused Metal projection.
