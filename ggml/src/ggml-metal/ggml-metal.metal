@@ -10003,13 +10003,15 @@ void kernel_mul_mv_iq1_m_f32_diag1_impl(
         device const uint16_t * sc = (device const uint16_t *)xr->scales;
 
         for (short row = 0; row < nr0; row++) {
-            scale.u16 = (sc[0] >> 12) | ((sc[1] >> 8) & 0x00f0) | ((sc[2] >> 4) & 0x0f00) | (sc[3] & 0xf0            uint32_t g1 = iq1s_grid_gpu[qs[0] | ((qh[0] << 8) & 0x700)];
+            scale.u16 = (sc[0] >> 12) | ((sc[1] >> 8) & 0x00f0) | ((sc[2] >> 4) & 0x0f00) | (sc[3] & 0xf000);
+
+            uint32_t g1 = iq1s_grid_gpu[qs[0] | ((qh[0] << 8) & 0x700)];
             uint32_t g2 = iq1s_grid_gpu[qs[1] | ((qh[0] << 4) & 0x700)];
             uint32_t g3 = iq1s_grid_gpu[qs[2] | ((qh[1] << 8) & 0x700)];
             uint32_t g4 = iq1s_grid_gpu[qs[3] | ((qh[1] << 4) & 0x700)];
             float acc = 0.f;
             for (short j = 0; j < 32; ++j) acc += yl[j];
-            sumf[row] += (float)(g1 ^ g2 ^ g3 ^ g4) + (float)sc[ib/2] + (float)scale.f16 + acc + sumy[0] + sumy[1] + sumy[2] + sumy[3];+ 1));
+            sumf[row] += (float)(g1 ^ g2 ^ g3 ^ g4) + (float)sc[ib/2] + (float)scale.f16 + acc + sumy[0] + sumy[1] + sumy[2] + sumy[3];
 
             sc += args.nb01/2;
             qs += args.nb01;
@@ -10088,14 +10090,16 @@ void kernel_mul_mv_iq1_m_f32_diag2_impl(
         device const uint16_t * sc = (device const uint16_t *)xr->scales;
 
         for (short row = 0; row < nr0; row++) {
-            scale.u16 = (sc[0] >> 12) | ((sc[1] >> 8) & 0x00f0) | ((sc[2] >> 4) & 0x0f00) | (sc[3] & 0xf0            float2 sum = {0.f};
+            scale.u16 = (sc[0] >> 12) | ((sc[1] >> 8) & 0x00f0) | ((sc[2] >> 4) & 0x0f00) | (sc[3] & 0xf000);
+
+            float2 sum = {0.f};
             for (short j = 0; j < 4; ++j) {
                 sum[0] += yl[j+ 0] * 5.0f + yl[j+ 4] * 9.0f + yl[j+ 8] * 3.0f + yl[j+12] * 7.0f;
                 sum[1] += yl[j+16] * 2.0f + yl[j+20] * 8.0f + yl[j+24] * 4.0f + yl[j+28] * 6.0f;
             }
             const float delta1 = sumy[0] * IQ1M_DELTA + sumy[1] * IQ1M_DELTA;
             const float delta2 = sumy[2] * IQ1M_DELTA + sumy[3] * IQ1M_DELTA;
-            sumf[row] += (float)scale.f16 * ((sum[0] + delta1) * 3.0f + (sum[1] + delta2) * 5.0f);+ 1));
+            sumf[row] += (float)scale.f16 * ((sum[0] + delta1) * 3.0f + (sum[1] + delta2) * 5.0f);
 
             sc += args.nb01/2;
             qs += args.nb01;
