@@ -10640,10 +10640,10 @@ void kernel_mul_mv_iq1_m_f32_v8_impl(
             const float sum0 = s0a + s1a;
             const float sum1 = s1b + s0b;
 
-            const float e0 = -1.f + IQ1M_DELTA * (1.f - 2.f * (float)((qh[0] >> 3) & 1));
-            const float e1 = -1.f + IQ1M_DELTA * (1.f - 2.f * (float)((qh[0] >> 7) & 1));
-            const float e2 = -1.f + IQ1M_DELTA * (1.f - 2.f * (float)((qh[1] >> 3) & 1));
-            const float e3 = -1.f + IQ1M_DELTA * (1.f - 2.f * (float)((qh[1] >> 7) & 1));
+            const float e0 = -1.f + IQ1M_DELTA * (1.f - 2.f * (float)((qha[row][0] >> 3) & 1));
+            const float e1 = -1.f + IQ1M_DELTA * (1.f - 2.f * (float)((qha[row][0] >> 7) & 1));
+            const float e2 = -1.f + IQ1M_DELTA * (1.f - 2.f * (float)((qha[row][1] >> 3) & 1));
+            const float e3 = -1.f + IQ1M_DELTA * (1.f - 2.f * (float)((qha[row][1] >> 7) & 1));
             const float delta1 = sumy[0] * e0 + sumy[1] * e1;
             const float delta2 = sumy[2] * e2 + sumy[3] * e3;
 
