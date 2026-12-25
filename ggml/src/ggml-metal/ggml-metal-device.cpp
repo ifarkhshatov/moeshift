@@ -1229,7 +1229,7 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_id(ggml_m
     }
     {
         static int dbg_n = 0;
-        if (dbg_n < 24) {
+        if (op->src[2]->ne[1] == 1 && dbg_n < 48) {
             dbg_n++;
             fprintf(stderr, "[mv_id] type=%s ne0=%lld ne1=%lld phase=%d pipe=%d suffix='%s' nr0=%d nsg=%d\n",
                 ggml_type_name(tsrc0), (long long) op->src[0]->ne[0], (long long) op->src[0]->ne[1],
