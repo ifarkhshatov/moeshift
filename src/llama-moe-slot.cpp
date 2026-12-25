@@ -3122,7 +3122,9 @@ void llama_moe_slot_runtime::process(
                     break;
                 }
             }
+            static long long g_sf_ok = 0, g_sf_miss = 0;
             if (all_hit) {
+                ++g_sf_ok;
                 const bool hits_tbl = !state.published.empty() && slot_ids->op_params[8] == GGML_QWEN4_HITS;
                 for (int i = 0; i < n_used; ++i) {
                     const int32_t id = e[i];
@@ -3134,8 +3136,11 @@ void llama_moe_slot_runtime::process(
                 if (state.decode_pack) {
                     std::copy(state.expert_to_slot.begin(), state.expert_to_slot.end(), state.published.begin());
                 }
+                if ((g_sf_ok + g_sf_miss) % 1000 == 0) fprintf(stderr, "[slotfast] ok=%lld miss=%lld\n", g_sf_ok, g_sf_miss);
                 return;
             }
+            ++g_sf_miss;
+            if ((g_sf_ok + g_sf_miss) % 1000 == 0) fprintf(stderr, "[slotfast] ok=%lld miss=%lld\n", g_sf_ok, g_sf_miss);
         }
     }
     std::vector<int32_t> experts;
