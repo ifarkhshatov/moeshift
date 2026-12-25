@@ -1227,6 +1227,16 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_id(ggml_m
         if (tsrc0 == GGML_TYPE_IQ3_S && !halves) nsg = 1;
         suffix = halves ? "_down8" : "_wide";
     }
+    {
+        static int dbg_n = 0;
+        if (dbg_n < 24) {
+            dbg_n++;
+            fprintf(stderr, "[mv_id] type=%s ne0=%lld ne1=%lld phase=%d pipe=%d suffix='%s' nr0=%d nsg=%d\n",
+                ggml_type_name(tsrc0), (long long) op->src[0]->ne[0], (long long) op->src[0]->ne[1],
+                (int) op->op_params[GGML_MOE_PHASE_PARAM],
+                (int) op->src[2]->op_params[GGML_MOE_PIPELINE_PARAM], suffix, nr0, nsg);
+        }
+    }
 
     snprintf(base, 256, "kernel_mul_mv_id_%s_%s%s", ggml_type_name(tsrc0), ggml_type_name(tsrc1), suffix);
     snprintf(name, 256, "%s_nsg=%d", base, nsg);
