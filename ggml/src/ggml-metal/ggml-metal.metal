@@ -11570,6 +11570,9 @@ template [[host_name("kernel_mul_mv_id_iq2_xs_f32")]]  kernel kernel_mul_mv_id_t
 template [[host_name("kernel_mul_mv_id_iq3_xxs_f32")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq3_xxs_f32_impl<N_R0_IQ3_XXS>>>;
 template [[host_name("kernel_mul_mv_id_iq3_s_f32_down8")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq3_s_f32_impl<8, ggml_metal_kargs_mul_mv, true, true>>>;
 template [[host_name("kernel_mul_mv_id_iq3_s_f32_wide")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq3_s_f32_impl<8, ggml_metal_kargs_mul_mv, true>>>;
+template [[host_name("kernel_mul_mv_id_iq1_m_f32_wide")]]   kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq1_m_f32_impl<8>>>;
+template [[host_name("kernel_mul_mv_id_iq2_xxs_f32_wide")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq2_xxs_f32_impl<8>>>;
+template [[host_name("kernel_mul_mv_id_iq2_xs_f32_wide")]]  kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq2_xs_f32_impl<8>>>;
 template [[host_name("kernel_mul_mv_id_iq3_xxs_f32_wide")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq3_xxs_f32_impl<8>>>;
 template [[host_name("kernel_mul_mv_id_iq2_s_f32_wide")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq2_s_f32_impl<8>>>;
 template [[host_name("kernel_mul_mv_id_iq3_s_f32_down")]] kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq3_s_f32_impl<4, ggml_metal_kargs_mul_mv, true, true>>>;

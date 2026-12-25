@@ -1215,7 +1215,8 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_id(ggml_m
             }
     };
 
-    if ((tsrc0 == GGML_TYPE_IQ3_S || tsrc0 == GGML_TYPE_IQ2_S || tsrc0 == GGML_TYPE_IQ3_XXS) &&
+    if ((tsrc0 == GGML_TYPE_IQ3_S || tsrc0 == GGML_TYPE_IQ2_S || tsrc0 == GGML_TYPE_IQ3_XXS ||
+         tsrc0 == GGML_TYPE_IQ1_M || tsrc0 == GGML_TYPE_IQ2_XXS || tsrc0 == GGML_TYPE_IQ2_XS) &&
             op->op_params[GGML_MOE_PHASE_PARAM] && op->src[2]->ne[1] == 1 &&
             op->src[2]->op_params[GGML_MOE_PIPELINE_PARAM] == GGML_MOE_PIPELINE &&
             ggml_metal_device_get_props(ggml_metal_library_get_device(lib))->device_id == GGML_METAL_DEVICE_M4_PRO &&
