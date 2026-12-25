@@ -1045,6 +1045,18 @@ int ggml_metal_op_unary(ggml_metal_op_t ctx, int idx) {
         args.scale = ggml_get_op_params_f32(op, 0);
         args.bias  = ggml_get_op_params_f32(op, 1);
         static const ggml_op ops[] = {GGML_OP_SCALE, GGML_OP_UNARY};
+        if (ctx->qwen4 && ne0 == 256) {
+            static int sdbg = 0;
+            if (sdbg < 4) {
+                sdbg++;
+                const int nxt_un = (idx + 1 < ctx->n_nodes()) ? (int) ggml_get_unary_op(ctx->node(idx + 1)) : -1;
+                fprintf(stderr, "[ss-dbg] rows=%d fusion=%d nrows=%lld outflag=%d cont=%d type=%d scale=%g bias=%g canfuse=%d nxt_un=%d\n",
+                    (int) ctx->rows, (int) ctx->use_fusion, (long long) ggml_nrows(op),
+                    (int) ((op->flags & GGML_TENSOR_FLAG_OUTPUT) != 0),
+                    (int) ggml_is_contiguous(op->src[0]), (int) op->type,
+                    args.scale, args.bias, (int) ctx->can_fuse(idx, ops, 2), nxt_un);
+            }
+        }
         if (ctx->qwen4 && ctx->rows == 1 && ctx->use_fusion && ne0 == 256 && ggml_nrows(op) == 1 &&
                 !(op->flags & GGML_TENSOR_FLAG_OUTPUT) && ggml_is_contiguous(op->src[0]) &&
                 op->type == GGML_TYPE_F32 && args.scale == 0.25f && args.bias == 0 &&
