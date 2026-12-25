@@ -1783,6 +1783,12 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
                 }
                 auto [gate, up] = split_gate_up(both);
                 hidden = situ(gate, up);
+            } else if (getenv("MOESHIFT_FUSE_GATEUP") != nullptr && n_tokens == 1 &&
+                       gate_exps->type == GGML_TYPE_IQ1_M && up_exps->type == GGML_TYPE_IQ1_M) {
+                auto * gate = matmul(gate_exps, cur);
+                gate->src[3] = up_exps;
+                cb(gate, ready == GGML_MOE_PHASE_RESIDENT ? "ffn_moe_ready_gateup" : "ffn_moe_late_gateup", il);
+                hidden = gate;
             } else {
                 auto * up = matmul(up_exps, cur);
                 auto * gate = matmul(gate_exps, cur);

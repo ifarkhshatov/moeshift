@@ -2817,6 +2817,31 @@ int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx, int mapped) {
             GGML_ASSERT(ne00 >= nsg*nr0);
         }
 
+        if (op->src[3] != nullptr && op->src[0]->type == GGML_TYPE_IQ1_M) {
+            char kname[64];
+            snprintf(kname, sizeof(kname), "kernel_mul_mv_id_gateup_iq1_m");
+            ggml_metal_pipeline_with_params fp = ggml_metal_library_get_pipeline(lib, kname);
+            if (!fp.pipeline) {
+                ggml_metal_cv_t cv = ggml_metal_cv_init();
+                ggml_metal_cv_set_int16(cv, 2, FC_MUL_MV + 0);
+                ggml_metal_cv_set_int16(cv, 1, FC_MUL_MV + 2);
+                ggml_metal_cv_set_int16(cv, 1, FC_MUL_MV + 3);
+                ggml_metal_cv_set_int16(cv, 1, FC_MUL_MV + 4);
+                fp = ggml_metal_library_compile_pipeline(lib, kname, kname, cv);
+                ggml_metal_cv_free(cv);
+            }
+            ggml_metal_encoder_set_pipeline(enc, fp);
+            ggml_metal_encoder_set_bytes(enc, &args, sizeof(args), 0);
+            ggml_metal_encoder_set_buffer(enc, bid_src0, 1);
+            ggml_metal_encoder_set_buffer(enc, ggml_metal_get_buffer_id(op->src[3]), 2);
+            ggml_metal_encoder_set_buffer(enc, bid_src1, 3);
+            ggml_metal_encoder_set_buffer(enc, bid_dst,  4);
+            ggml_metal_encoder_set_buffer(enc, bid_src2, 5);
+            const int64_t nr0f = N_R0_IQ1_M;
+            const int64_t ne123f = (int64_t) ne20_eff*ne21;
+            ggml_metal_encoder_dispatch_threadgroups(enc, (ne01 + nr0f*2 - 1)/(nr0f*2), 1, ne123f, 32, 2, 1);
+            return 1;
+        }
         ggml_metal_encoder_set_pipeline(enc, pipeline);
         ggml_metal_encoder_set_bytes(enc, &args, sizeof(args), 0);
         ggml_metal_encoder_set_buffer(enc, bid_src0, 1);
