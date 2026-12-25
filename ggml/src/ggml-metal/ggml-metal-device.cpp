@@ -1266,6 +1266,7 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_id(ggml_m
         if (iqv2[0] == '3')      snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v3");
         else if (iqv2[0] == '4') snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v4");
         else if (iqv2[0] == '5') snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v5");
+        else if (iqv2[0] == '6') snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v6");
         else                     snprintf(base, 256, "kernel_mul_mv_id_iq1_m_f32_v2");
     } else {
         snprintf(base, 256, "kernel_mul_mv_id_%s_%s%s", ggml_type_name(tsrc0), ggml_type_name(tsrc1), suffix);
