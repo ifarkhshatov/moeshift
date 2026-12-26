@@ -122,3 +122,7 @@ add_executable(llama-mtmd-debug debug/mtmd-debug.cpp)
 set_target_properties(llama-mtmd-debug PROPERTIES OUTPUT_NAME llama-mtmd-debug)
 target_link_libraries(llama-mtmd-debug PRIVATE llama-common mtmd Threads::Threads)
 target_compile_features(llama-mtmd-debug PRIVATE cxx_std_17)
+
+set_source_files_properties(mtmd-helper.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE)
+
+set_target_properties(mtmd PROPERTIES UNITY_BUILD OFF)

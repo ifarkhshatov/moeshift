@@ -26,6 +26,10 @@ common_regex_match common_regex::search(const std::string & input, size_t pos, b
         }
         return res;
     }
+#ifdef __FTLC__
+    // FTLC: std::regex over reverse iterators is broken internally (explicit ctor push_back)
+    return {};
+#else
     std::match_results<std::string::const_reverse_iterator> srmatch;
     if (std::regex_search(input.rbegin(), input.rend() - pos, srmatch, rx_reversed_partial, std::regex_constants::match_continuous)) {
         auto group = srmatch[1].str();
@@ -40,11 +44,12 @@ common_regex_match common_regex::search(const std::string & input, size_t pos, b
                 if (begin == std::string::npos || end == std::string::npos || begin > end) {
                     throw std::runtime_error("Invalid range");
                 }
-                res.groups.push_back({begin, end});
+                res.groups.emplace_back(begin, end);
                 return res;
             }
         }
     }
+#endif
     return {};
 }
 

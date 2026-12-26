@@ -55,9 +55,10 @@ std::optional<json> fetch(httplib::Client & client, std::chrono::milliseconds ti
         if (remaining.count() <= 0) return {};
         client.set_max_timeout(remaining);
         std::string body;
+        httplib::Headers hdrs = {{"Accept", "application/vnd.github+json"}, {"User-Agent", "MoEShift/" MOESHIFT_VERSION}};
         const auto response = client.Get(
             "/repos/davide-troiani/moeshift/releases?per_page=100&page=" + std::to_string(page),
-            {{"Accept", "application/vnd.github+json"}, {"User-Agent", "MoEShift/" MOESHIFT_VERSION}},
+            hdrs,
             [&](const char * data, size_t size) {
                 if (body.size() + size > max_body || std::chrono::steady_clock::now() >= deadline) return false;
                 body.append(data, size);

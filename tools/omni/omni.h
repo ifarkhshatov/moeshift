@@ -1,3 +1,4 @@
+#pragma once
 #include "ggml.h"
 #include "llama.h"
 #include "tts-condition-graph.h"

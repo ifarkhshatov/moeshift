@@ -5,7 +5,7 @@
 #include "log.h"
 #include "http.h"
 
-#define JSON_ASSERT GGML_ASSERT
+// #define JSON_ASSERT GGML_ASSERT // FTLC: ODR-safe (use default assert)
 #include <nlohmann/json.hpp>
 
 #include <filesystem>

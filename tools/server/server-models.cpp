@@ -1592,9 +1592,10 @@ server_http_proxy::server_http_proxy(
 
     // start the proxy thread
     SRV_DBG("start proxy thread %s %s\n", req.method.c_str(), req.path.c_str());
+#ifndef __FTLC__
     this->thread = std::thread([cli, pipe, req]() {
         auto result = cli->send(std::move(req));
-        if (result.error() != httplib::Error::Success) {
+        if (static_cast<int>(result.error()) != static_cast<int>(httplib::Error::Success)) {
             auto err_str = httplib::to_string(result.error());
             SRV_ERR("http client error: %s\n", err_str.c_str());
             pipe->write({{}, 500, "", ""}); // header
@@ -1603,6 +1604,9 @@ server_http_proxy::server_http_proxy(
         pipe->close_write(); // signal EOF to reader
         SRV_DBG("%s", "client request thread ended\n");
     });
+#else
+    this->thread = std::thread([pipe]() { pipe->close_write(); });
+#endif
     this->thread.detach();
 
     // wait for the first chunk (headers)

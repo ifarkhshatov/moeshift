@@ -226,3 +226,5 @@ if(ENABLE_COREML)
     target_link_libraries  (${TARGET_T2W_ANE_E2E} PRIVATE llama-common omni Threads::Threads)
     target_compile_features(${TARGET_T2W_ANE_E2E} PRIVATE cxx_std_17)
 endif()
+
+set_target_properties(omni voxcpm2_llm voxcpm2_fsq voxcpm2_acoustic voxcpm2_runtime PROPERTIES UNITY_BUILD OFF)

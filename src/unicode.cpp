@@ -1366,6 +1366,9 @@ std::vector<std::string> unicode_regex_split(const std::string & text, const std
                 //printf("regex_expr_collapsed: %s\n", regex_expr_collapsed.c_str());
                 bpe_offsets = unicode_regex_split_stl(text_collapsed, regex_expr_collapsed, bpe_offsets);
             } else {
+#ifdef __FTLC__
+                throw std::runtime_error("FTLC: std::wregex is unsupported (unicode_regex_split without unicode categories)");
+#else
                 // no unicode category used, we can use std::wregex directly
                 std::wstring wregex_expr(cpts_regex.begin(), cpts_regex.end());
 
@@ -1380,6 +1383,7 @@ std::vector<std::string> unicode_regex_split(const std::string & text, const std
                 //printf("text: %s\n", text.c_str());
                 //printf("regex_expr: %s\n", regex_expr.c_str());
                 bpe_offsets = unicode_regex_split_stl(wtext, wregex_expr, bpe_offsets);
+#endif
             }
         } catch (std::regex_error & e) {
             fprintf(stderr, "Failed to process regex: '%s'\n", regex_expr.c_str());

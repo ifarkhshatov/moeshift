@@ -37,6 +37,9 @@
 #include <fcntl.h>
 #include <sys/uio.h>
 #include <unistd.h>
+#ifdef __FTLC__
+extern "C" ssize_t preadv(int, const struct iovec *, int, off_t);
+#endif
 #ifdef __APPLE__
 #include <dispatch/dispatch.h>
 #include <sys/mman.h>
@@ -1621,11 +1624,13 @@ install_timing start_demand(
     void apply_experts_nocache(bool on) {
 #ifndef _WIN32
         std::lock_guard<std::mutex> lock(fd_mutex);
+#ifdef F_NOCACHE
         for (const auto & kv : fds) {
             if (fcntl(kv.second, F_NOCACHE, on ? 1 : 0) != 0) {
                 moe_log("F_NOCACHE 切换失败: %s", std::strerror(errno));
             }
         }
+#endif
 #endif
         // 只在每个方向各打一次，避免长会话刷屏。
         static bool logged[2] = { false, false };
@@ -1646,9 +1651,11 @@ install_timing start_demand(
         const int fd = _open(path.c_str(), _O_RDONLY | _O_BINARY);
 #else
         const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+#ifdef F_NOCACHE
         if ((prompt_bytes || experts_nocache_desired()) && fcntl(fd, F_NOCACHE, 1) != 0) {
             moe_log("F_NOCACHE 设置失败: %s", std::strerror(errno));
         }
+#endif
 #endif
         if (fd < 0) {
             throw std::runtime_error(format("failed to open MoE experts file '%s': %s", path.c_str(), std::strerror(errno)));

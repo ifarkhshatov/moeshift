@@ -6,7 +6,7 @@
 #include "chat.h"
 #include "mtmd.h"
 
-#define JSON_ASSERT GGML_ASSERT
+// #define JSON_ASSERT GGML_ASSERT // FTLC: ODR-safe (use default assert)
 #include <nlohmann/json.hpp>
 
 #include <string>

@@ -41,18 +41,18 @@
 #define MA_API static
 #include "miniaudio/miniaudio.h"
 
-struct omni_logger_state audition_g_logger_state = {GGML_LOG_LEVEL_CONT, omni_log_callback_default, NULL};
+struct omni_logger_state audition_omni_g_logger_state = {GGML_LOG_LEVEL_CONT, omni_log_callback_default, NULL};
 
-enum ffn_op_type {
-    FFN_GELU,
-    FFN_GELU_ERF,
-    FFN_SILU,
-    FFN_GELU_QUICK,
+enum audition_ffn_op_type {
+    AUD_FFN_GELU,
+    AUD_AUD_FFN_GELU_ERF,
+    AUD_FFN_SILU,
+    AUD_AUD_FFN_GELU_QUICK,
 };
 
-enum norm_type {
-    NORM_TYPE_NORMAL,
-    NORM_TYPE_RMS,
+enum audition_norm_type {
+    AUD_NORM_TYPE_NORMAL,
+    AUD_NORM_TYPE_RMS,
 };
 
 
@@ -77,7 +77,7 @@ struct audition_hparams {
     int32_t warmup_image_size = 0;
     int32_t warmup_audio_size = 3000;
 
-    ffn_op_type ffn_op = FFN_GELU;
+    audition_ffn_op_type ffn_op = AUD_FFN_GELU;
 
     float eps = 1e-6;
     float rope_theta = 0.0;
@@ -902,13 +902,13 @@ struct audition_model_loader {
                     throw std::runtime_error(string_format("%s: both use_gelu and use_silu are set to true\n", __func__));
                 }
                 if (use_gelu) {
-                    hparams.ffn_op = FFN_GELU;
+                    hparams.ffn_op = AUD_FFN_GELU;
                     log_ffn_op = "gelu";
                 } else if (use_silu) {
-                    hparams.ffn_op = FFN_SILU;
+                    hparams.ffn_op = AUD_FFN_SILU;
                     log_ffn_op = "silu";
                 } else {
-                    hparams.ffn_op = FFN_GELU_QUICK;
+                    hparams.ffn_op = AUD_AUD_FFN_GELU_QUICK;
                     log_ffn_op = "gelu_quick";
                 }
             }
@@ -918,7 +918,7 @@ struct audition_model_loader {
                 case MiniCPM_o:
                     {
                         // Custom whisper encoder - use GELU activation function
-                        hparams.ffn_op = FFN_GELU;
+                        hparams.ffn_op = AUD_FFN_GELU;
                         log_ffn_op = "gelu";
                         // no proj_stack_factor, use default value 0
                     } break;
@@ -1271,7 +1271,7 @@ struct audition_model_loader {
 };
 
 struct audition_ctx * audition_init(const char * fname, struct audition_context_params audition_params) {
-    audition_g_logger_state.verbosity_thold = audition_params.verbosity;
+    audition_omni_g_logger_state.verbosity_thold = audition_params.verbosity;
     audition_ctx * ctx_audio = nullptr;
 
     LOG_INF("%s: initializing audition model from '%s'\n", __func__, fname);

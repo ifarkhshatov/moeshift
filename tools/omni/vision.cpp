@@ -30,18 +30,18 @@
 #include <functional>
 
 
-struct omni_logger_state g_logger_state = {GGML_LOG_LEVEL_CONT, omni_log_callback_default, NULL};
+struct omni_logger_state omni_g_logger_state = {GGML_LOG_LEVEL_CONT, omni_log_callback_default, NULL};
 
-enum ffn_op_type {
-    FFN_GELU,
-    FFN_GELU_ERF,
-    FFN_SILU,
-    FFN_GELU_QUICK,
+enum omni_ffn_op_type {
+    OMNI_FFN_GELU,
+    OMNI_OMNI_FFN_GELU_ERF,
+    OMNI_FFN_SILU,
+    OMNI_OMNI_FFN_GELU_QUICK,
 };
 
-enum norm_type {
-    NORM_TYPE_NORMAL,
-    NORM_TYPE_RMS,
+enum omni_norm_type {
+    OMNI_NORM_TYPE_NORMAL,
+    OMNI_NORM_TYPE_RMS,
 };
 
 //
@@ -66,7 +66,7 @@ struct vision_hparams {
     // otherwise, user will get OOM everytime they load the model
     int32_t warmup_image_size = 0;
 
-    ffn_op_type ffn_op = FFN_GELU;
+    omni_ffn_op_type ffn_op = OMNI_FFN_GELU;
 
     float eps = 1e-6;
     float rope_theta = 0.0;
@@ -344,7 +344,7 @@ struct vision_graph {
         ggml_tensor * inp = build_inp();
         ggml_tensor * embeddings = build_vit(
                                 inp, n_patches,
-                                NORM_TYPE_NORMAL,
+                                OMNI_NORM_TYPE_NORMAL,
                                 hparams.ffn_op,
                                 learned_pos_embd,
                                 nullptr);
@@ -356,8 +356,8 @@ struct vision_graph {
         ggml_tensor * v = ggml_mul_mat(ctx0, model.mm_model_kv_proj, embeddings);
 
         // norm
-        q = build_norm(q, model.mm_model_ln_q_w, model.mm_model_ln_q_b, NORM_TYPE_NORMAL, eps, -1);
-        v = build_norm(v, model.mm_model_ln_kv_w, model.mm_model_ln_kv_b, NORM_TYPE_NORMAL, eps, -1);
+        q = build_norm(q, model.mm_model_ln_q_w, model.mm_model_ln_q_b, OMNI_NORM_TYPE_NORMAL, eps, -1);
+        v = build_norm(v, model.mm_model_ln_kv_w, model.mm_model_ln_kv_b, OMNI_NORM_TYPE_NORMAL, eps, -1);
 
         // k = v + pos_embed (pos_embed broadcasts over batch dim)
         ggml_tensor * k = ggml_add(ctx0, v, pos_embed);
@@ -403,7 +403,7 @@ struct vision_graph {
             cb(embeddings, "resampler_attn_out", -1);
         }
         // layernorm
-        embeddings = build_norm(embeddings, model.mm_model_ln_post_w, model.mm_model_ln_post_b, NORM_TYPE_NORMAL, eps, -1);
+        embeddings = build_norm(embeddings, model.mm_model_ln_post_w, model.mm_model_ln_post_b, OMNI_NORM_TYPE_NORMAL, eps, -1);
 
         // projection
         embeddings = ggml_mul_mat(ctx0, model.mm_model_proj, embeddings);
@@ -473,7 +473,7 @@ struct vision_graph {
 
         ggml_tensor * inpL = inp;
         if (model.pre_ln_w) {
-            inpL = build_norm(inpL, model.pre_ln_w, model.pre_ln_b, NORM_TYPE_NORMAL, eps, -1);
+            inpL = build_norm(inpL, model.pre_ln_w, model.pre_ln_b, OMNI_NORM_TYPE_NORMAL, eps, -1);
             cb(inpL, "pre_ln", -1);
         }
 
@@ -484,7 +484,7 @@ struct vision_graph {
             auto & layer = model.layers[il];
             ggml_tensor * cur = inpL;
 
-            cur = build_norm(cur, layer.ln_1_w, layer.ln_1_b, NORM_TYPE_NORMAL, eps, il);
+            cur = build_norm(cur, layer.ln_1_w, layer.ln_1_b, OMNI_NORM_TYPE_NORMAL, eps, il);
             cb(cur, "layer_inp_normed", il);
 
             {
@@ -520,7 +520,7 @@ struct vision_graph {
             inpL = cur;
             cb(cur, "ffn_inp", il);
 
-            cur = build_norm(cur, layer.ln_2_w, layer.ln_2_b, NORM_TYPE_NORMAL, eps, il);
+            cur = build_norm(cur, layer.ln_2_w, layer.ln_2_b, OMNI_NORM_TYPE_NORMAL, eps, il);
             cb(cur, "ffn_inp_normed", il);
 
             cur = build_ffn(cur, layer.ff_up_w, layer.ff_up_b, layer.ff_gate_w, layer.ff_gate_b,
@@ -546,7 +546,7 @@ struct vision_graph {
             ggml_tensor * residual = inpL;
             ggml_tensor * cur = build_norm(inpL,
                 model.vit_merger_ln1_w, model.vit_merger_ln1_b,
-                NORM_TYPE_NORMAL, eps, -1);
+                OMNI_NORM_TYPE_NORMAL, eps, -1);
             cb(cur, "vit_merger_attn_inp_normed", -1);
 
             cur = ggml_get_rows(ctx0, cur, vit_merger_window_idx);
@@ -600,15 +600,15 @@ struct vision_graph {
 
             ggml_tensor * cur = build_norm(cat,
                 model.vit_merger_ds_ln_w, model.vit_merger_ds_ln_b,
-                NORM_TYPE_NORMAL, eps, -1);
+                OMNI_NORM_TYPE_NORMAL, eps, -1);
             cb(cur, "vit_merger_ds_normed", -1);
 
-            // MiniCPMV4_6ViTWindowAttentionMerger downsample MLP uses gelu_pytorch_tanh (FFN_GELU)
+            // MiniCPMV4_6ViTWindowAttentionMerger downsample MLP uses gelu_pytorch_tanh (OMNI_FFN_GELU)
             cur = build_ffn(cur,
                 model.vit_merger_ds_up_w,   model.vit_merger_ds_up_b,
                 nullptr, nullptr,
                 model.vit_merger_ds_down_w, model.vit_merger_ds_down_b,
-                FFN_GELU, -1);
+                OMNI_FFN_GELU, -1);
             cb(cur, "vit_merger_ds_mlp_out", -1);
 
             inpL = ggml_add(ctx0, cur, mean_res);
@@ -622,7 +622,7 @@ struct vision_graph {
                 auto & layer = model.layers[il];
                 ggml_tensor * cur = inpL;
 
-                cur = build_norm(cur, layer.ln_1_w, layer.ln_1_b, NORM_TYPE_NORMAL, eps, il);
+                cur = build_norm(cur, layer.ln_1_w, layer.ln_1_b, OMNI_NORM_TYPE_NORMAL, eps, il);
                 cb(cur, "layer_inp_normed", il);
 
                 {
@@ -658,7 +658,7 @@ struct vision_graph {
                 inpL = cur;
                 cb(cur, "ffn_inp", il);
 
-                cur = build_norm(cur, layer.ln_2_w, layer.ln_2_b, NORM_TYPE_NORMAL, eps, il);
+                cur = build_norm(cur, layer.ln_2_w, layer.ln_2_b, OMNI_NORM_TYPE_NORMAL, eps, il);
                 cb(cur, "ffn_inp_normed", il);
 
                 cur = build_ffn(cur, layer.ff_up_w, layer.ff_up_b, layer.ff_gate_w, layer.ff_gate_b,
@@ -677,7 +677,7 @@ struct vision_graph {
         }
 
         if (model.post_ln_w) {
-            inpL = build_norm(inpL, model.post_ln_w, model.post_ln_b, NORM_TYPE_NORMAL, eps, -1);
+            inpL = build_norm(inpL, model.post_ln_w, model.post_ln_b, OMNI_NORM_TYPE_NORMAL, eps, -1);
             cb(inpL, "post_ln", -1);
         }
 
@@ -694,15 +694,15 @@ struct vision_graph {
 
             ggml_tensor * cur = build_norm(cat,
                 model.mm_input_norm_w, model.mm_input_norm_b,
-                NORM_TYPE_NORMAL, eps, -1);
+                OMNI_NORM_TYPE_NORMAL, eps, -1);
             cb(cur, "merger_normed", -1);
 
-            // MiniCPMV4_6DownsampleMLP uses nn.GELU() (erf-based, FFN_GELU_ERF)
+            // MiniCPMV4_6DownsampleMLP uses nn.GELU() (erf-based, OMNI_OMNI_FFN_GELU_ERF)
             cur = build_ffn(cur,
                 model.mm_ffn_up_w,   model.mm_ffn_up_b,
                 nullptr, nullptr,
                 model.mm_ffn_down_w, model.mm_ffn_down_b,
-                FFN_GELU_ERF, -1);
+                OMNI_OMNI_FFN_GELU_ERF, -1);
             cb(cur, "merger_out", -1);
 
             inpL = cur;
@@ -734,8 +734,8 @@ private:
     ggml_tensor * build_vit(
                 ggml_tensor * inp,
                 int64_t n_pos,
-                norm_type norm_t,
-                ffn_op_type ffn_t,
+                omni_norm_type norm_t,
+                omni_ffn_op_type ffn_t,
                 ggml_tensor * learned_pos_embd,
                 std::function<ggml_tensor *(ggml_tensor *, const vision_layer &)> add_pos
             ) {
@@ -892,11 +892,11 @@ private:
             ggml_tensor * cur,
             ggml_tensor * mw,
             ggml_tensor * mb,
-            norm_type type,
+            omni_norm_type type,
             float norm_eps,
             int il) const {
 
-        cur = type == NORM_TYPE_RMS
+        cur = type == OMNI_NORM_TYPE_RMS
             ? ggml_rms_norm(ctx0, cur, norm_eps)
             : ggml_norm(ctx0, cur, norm_eps);
 
@@ -926,7 +926,7 @@ private:
             ggml_tensor * gate_b,
             ggml_tensor * down,
             ggml_tensor * down_b,
-            ffn_op_type type_op,
+            omni_ffn_op_type type_op,
             int il) const {
 
         ggml_tensor * tmp = up ? ggml_mul_mat(ctx0, up, cur) : cur;
@@ -951,7 +951,7 @@ private:
 
         // we only support parallel ffn for now
         switch (type_op) {
-            case FFN_SILU:
+            case OMNI_FFN_SILU:
                 if (gate) {
                     cur = ggml_swiglu_split(ctx0, cur, tmp);
                     cb(cur, "ffn_swiglu", il);
@@ -959,7 +959,7 @@ private:
                     cur = ggml_silu(ctx0, cur);
                     cb(cur, "ffn_silu", il);
                 } break;
-            case FFN_GELU:
+            case OMNI_FFN_GELU:
                 if (gate) {
                     cur = ggml_geglu_split(ctx0, cur, tmp);
                     cb(cur, "ffn_geglu", il);
@@ -967,7 +967,7 @@ private:
                     cur = ggml_gelu(ctx0, cur);
                     cb(cur, "ffn_gelu", il);
                 } break;
-            case FFN_GELU_ERF:
+            case OMNI_OMNI_FFN_GELU_ERF:
                 if (gate) {
                     cur = ggml_geglu_erf_split(ctx0, cur, tmp);
                     cb(cur, "ffn_geglu_erf", il);
@@ -975,7 +975,7 @@ private:
                     cur = ggml_gelu_erf(ctx0, cur);
                     cb(cur, "ffn_gelu_erf", il);
                 } break;
-            case FFN_GELU_QUICK:
+            case OMNI_OMNI_FFN_GELU_QUICK:
                 if (gate) {
                     cur = ggml_geglu_quick_split(ctx0, cur, tmp);
                     cb(cur, "ffn_geglu_quick", il);
@@ -1234,13 +1234,13 @@ struct vision_model_loader {
                     throw std::runtime_error(string_format("%s: both use_gelu and use_silu are set to true\n", __func__));
                 }
                 if (use_gelu) {
-                    hparams.ffn_op = FFN_GELU;
+                    hparams.ffn_op = OMNI_FFN_GELU;
                     log_ffn_op = "gelu";
                 } else if (use_silu) {
-                    hparams.ffn_op = FFN_SILU;
+                    hparams.ffn_op = OMNI_FFN_SILU;
                     log_ffn_op = "silu";
                 } else {
-                    hparams.ffn_op = FFN_GELU_QUICK;
+                    hparams.ffn_op = OMNI_OMNI_FFN_GELU_QUICK;
                     log_ffn_op = "gelu_quick";
                 }
             }
@@ -1610,7 +1610,7 @@ struct vision_model_loader {
 };
 
 struct vision_ctx * vision_init(const char * fname, struct vision_context_params ctx_params) {
-    g_logger_state.verbosity_thold = ctx_params.verbosity;
+    omni_g_logger_state.verbosity_thold = ctx_params.verbosity;
     vision_ctx * ctx_vision = nullptr;
 
     try {

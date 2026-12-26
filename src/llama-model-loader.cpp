@@ -279,7 +279,7 @@ namespace GGUFMeta {
             return false;
         }
 
-        struct GGUFMeta::ArrayInfo arr_info =
+        auto arr_info =
             GGUFMeta::GKV<GGUFMeta::ArrayInfo>::get_kv(metadata, kid);
 
 
@@ -307,7 +307,7 @@ namespace GGUFMeta {
             return false;
         }
 
-        struct GGUFMeta::ArrayInfo arr_info =
+        auto arr_info =
             GGUFMeta::GKV<GGUFMeta::ArrayInfo>::get_kv(ctx, kid);
 
         switch (arr_info.gt) {
@@ -349,7 +349,7 @@ namespace GGUFMeta {
             return false;
         }
 
-        struct GGUFMeta::ArrayInfo arr_info =
+        auto arr_info =
             GGUFMeta::GKV<GGUFMeta::ArrayInfo>::get_kv(ctx, kid);
 
         switch (arr_info.gt) {
@@ -456,7 +456,7 @@ namespace GGUFMeta {
         }
 
         if (gguf_get_kv_type(metadata, kid) == GGUF_TYPE_ARRAY) {
-            struct GGUFMeta::ArrayInfo arr_info =
+            auto arr_info =
                 GGUFMeta::GKV<GGUFMeta::ArrayInfo>::get_kv(metadata, kid);
 
             if (n != arr_info.length) {

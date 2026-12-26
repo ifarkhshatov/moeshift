@@ -170,3 +170,5 @@ if (LLAMA_LLGUIDANCE)
 endif()
 
 target_link_libraries(${TARGET} PUBLIC llama Threads::Threads)
+
+set_source_files_properties(chat.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE)
