@@ -621,321 +621,324 @@ FILE * ggml_fopen(const char * fname, const char * mode) {
 
 }
 
-static const struct ggml_type_traits type_traits[GGML_TYPE_COUNT] = {
-    [GGML_TYPE_I8] = {
+static struct ggml_type_traits type_traits[GGML_TYPE_COUNT];
+static bool type_traits_init_impl(void) {
+    type_traits[GGML_TYPE_I8] = ggml_type_traits{
         .type_name                = "i8",
         .blck_size                = 1,
         .type_size                = sizeof(int8_t),
         .is_quantized             = false,
-    },
-    [GGML_TYPE_I16] = {
+    };
+    type_traits[GGML_TYPE_I16] = ggml_type_traits{
         .type_name                = "i16",
         .blck_size                = 1,
         .type_size                = sizeof(int16_t),
         .is_quantized             = false,
-    },
-    [GGML_TYPE_I32] = {
+    };
+    type_traits[GGML_TYPE_I32] = ggml_type_traits{
         .type_name                = "i32",
         .blck_size                = 1,
         .type_size                = sizeof(int32_t),
         .is_quantized             = false,
-    },
-    [GGML_TYPE_I64] = {
+    };
+    type_traits[GGML_TYPE_I64] = ggml_type_traits{
         .type_name                = "i64",
         .blck_size                = 1,
         .type_size                = sizeof(int64_t),
         .is_quantized             = false,
-    },
-    [GGML_TYPE_F64] = {
+    };
+    type_traits[GGML_TYPE_F64] = ggml_type_traits{
         .type_name                = "f64",
         .blck_size                = 1,
         .type_size                = sizeof(double),
         .is_quantized             = false,
-    },
-    [GGML_TYPE_F32] = {
+    };
+    type_traits[GGML_TYPE_F32] = ggml_type_traits{
         .type_name                = "f32",
         .blck_size                = 1,
         .type_size                = sizeof(float),
         .is_quantized             = false,
-    },
-    [GGML_TYPE_F16] = {
+    };
+    type_traits[GGML_TYPE_F16] = ggml_type_traits{
         .type_name                = "f16",
         .blck_size                = 1,
         .type_size                = sizeof(ggml_fp16_t),
         .is_quantized             = false,
         .to_float                 = (ggml_to_float_t) ggml_fp16_to_fp32_row,
         .from_float_ref           = (ggml_from_float_t) ggml_fp32_to_fp16_row,
-    },
-    [GGML_TYPE_Q1_0] = {
+    };
+    type_traits[GGML_TYPE_Q1_0] = ggml_type_traits{
         .type_name                = "q1_0",
         .blck_size                = QK1_0,
         .type_size                = sizeof(block_q1_0),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q1_0,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q1_0_ref,
-    },
-    [GGML_TYPE_Q2_0] = {
+    };
+    type_traits[GGML_TYPE_Q2_0] = ggml_type_traits{
         .type_name                = "q2_0",
         .blck_size                = QK2_0,
         .type_size                = sizeof(block_q2_0),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q2_0,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q2_0_ref,
-    },
-    [GGML_TYPE_Q4_0] = {
+    };
+    type_traits[GGML_TYPE_Q4_0] = ggml_type_traits{
         .type_name                = "q4_0",
         .blck_size                = QK4_0,
         .type_size                = sizeof(block_q4_0),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q4_0,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q4_0_ref,
-    },
-    [GGML_TYPE_Q4_1] = {
+    };
+    type_traits[GGML_TYPE_Q4_1] = ggml_type_traits{
         .type_name                = "q4_1",
         .blck_size                = QK4_1,
         .type_size                = sizeof(block_q4_1),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q4_1,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q4_1_ref,
-    },
-    [4] = { // GGML_TYPE_Q4_2
+    };
+    type_traits[4] = ggml_type_traits{ // GGML_TYPE_Q4_2
         .type_name                = "DEPRECATED",
         .blck_size                = 0,
         .type_size                = 0,
         .is_quantized             = false,
-    },
-    [5] = { // GGML_TYPE_Q4_3
+    };
+    type_traits[5] = ggml_type_traits{ // GGML_TYPE_Q4_3
         .type_name                = "DEPRECATED",
         .blck_size                = 0,
         .type_size                = 0,
         .is_quantized             = false,
-    },
-    [GGML_TYPE_Q5_0] = {
+    };
+    type_traits[GGML_TYPE_Q5_0] = ggml_type_traits{
         .type_name                = "q5_0",
         .blck_size                = QK5_0,
         .type_size                = sizeof(block_q5_0),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q5_0,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q5_0_ref,
-    },
-    [GGML_TYPE_Q5_1] = {
+    };
+    type_traits[GGML_TYPE_Q5_1] = ggml_type_traits{
         .type_name                = "q5_1",
         .blck_size                = QK5_1,
         .type_size                = sizeof(block_q5_1),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q5_1,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q5_1_ref,
-    },
-    [GGML_TYPE_Q8_0] = {
+    };
+    type_traits[GGML_TYPE_Q8_0] = ggml_type_traits{
         .type_name                = "q8_0",
         .blck_size                = QK8_0,
         .type_size                = sizeof(block_q8_0),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q8_0,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q8_0_ref,
-    },
-    [GGML_TYPE_Q8_1] = {
+    };
+    type_traits[GGML_TYPE_Q8_1] = ggml_type_traits{
         .type_name                = "q8_1",
         .blck_size                = QK8_1,
         .type_size                = sizeof(block_q8_1),
         .is_quantized             = true,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q8_1_ref,
-    },
-    [GGML_TYPE_MXFP4] = {
+    };
+    type_traits[GGML_TYPE_MXFP4] = ggml_type_traits{
         .type_name                = "mxfp4",
         .blck_size                = QK_MXFP4,
         .type_size                = sizeof(block_mxfp4),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_mxfp4,
         .from_float_ref           = (ggml_from_float_t)quantize_row_mxfp4_ref,
-    },
-    [GGML_TYPE_NVFP4] = {
+    };
+    type_traits[GGML_TYPE_NVFP4] = ggml_type_traits{
         .type_name                = "nvfp4",
         .blck_size                = QK_NVFP4,
         .type_size                = sizeof(block_nvfp4),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_nvfp4,
         .from_float_ref           = (ggml_from_float_t)quantize_row_nvfp4_ref,
-    },
-    [GGML_TYPE_Q2_K] = {
+    };
+    type_traits[GGML_TYPE_Q2_K] = ggml_type_traits{
         .type_name                = "q2_K",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_q2_K),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q2_K,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q2_K_ref,
-    },
-    [GGML_TYPE_Q3_K] = {
+    };
+    type_traits[GGML_TYPE_Q3_K] = ggml_type_traits{
         .type_name                = "q3_K",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_q3_K),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q3_K,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q3_K_ref,
-    },
-    [GGML_TYPE_Q4_K] = {
+    };
+    type_traits[GGML_TYPE_Q4_K] = ggml_type_traits{
         .type_name                = "q4_K",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_q4_K),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q4_K,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q4_K_ref,
-    },
-    [GGML_TYPE_Q5_K] = {
+    };
+    type_traits[GGML_TYPE_Q5_K] = ggml_type_traits{
         .type_name                = "q5_K",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_q5_K),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q5_K,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q5_K_ref,
-    },
-    [GGML_TYPE_Q6_K] = {
+    };
+    type_traits[GGML_TYPE_Q6_K] = ggml_type_traits{
         .type_name                = "q6_K",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_q6_K),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_q6_K,
         .from_float_ref           = (ggml_from_float_t) quantize_row_q6_K_ref,
-    },
-    [GGML_TYPE_IQ2_XXS] = {
+    };
+    type_traits[GGML_TYPE_IQ2_XXS] = ggml_type_traits{
         .type_name                = "iq2_xxs",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_iq2_xxs),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq2_xxs,
         .from_float_ref           = NULL,
-    },
-    [GGML_TYPE_IQ2_XS] = {
+    };
+    type_traits[GGML_TYPE_IQ2_XS] = ggml_type_traits{
         .type_name                = "iq2_xs",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_iq2_xs),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq2_xs,
         .from_float_ref           = NULL,
-    },
-    [GGML_TYPE_IQ3_XXS] = {
+    };
+    type_traits[GGML_TYPE_IQ3_XXS] = ggml_type_traits{
         .type_name                = "iq3_xxs",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_iq3_xxs),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq3_xxs,
         .from_float_ref           = (ggml_from_float_t)quantize_row_iq3_xxs_ref,
-    },
-    [GGML_TYPE_IQ3_S] = {
+    };
+    type_traits[GGML_TYPE_IQ3_S] = ggml_type_traits{
         .type_name                = "iq3_s",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_iq3_s),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq3_s,
         .from_float_ref           = (ggml_from_float_t)quantize_row_iq3_s_ref,
-    },
-    [GGML_TYPE_IQ2_S] = {
+    };
+    type_traits[GGML_TYPE_IQ2_S] = ggml_type_traits{
         .type_name                = "iq2_s",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_iq2_s),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq2_s,
         .from_float_ref           = (ggml_from_float_t)quantize_row_iq2_s_ref,
-    },
-    [GGML_TYPE_IQ1_S] = {
+    };
+    type_traits[GGML_TYPE_IQ1_S] = ggml_type_traits{
         .type_name                = "iq1_s",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_iq1_s),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq1_s,
         .from_float_ref           = NULL,
-    },
-    [GGML_TYPE_IQ1_M] = {
+    };
+    type_traits[GGML_TYPE_IQ1_M] = ggml_type_traits{
         .type_name                = "iq1_m",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_iq1_m),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq1_m,
         .from_float_ref           = NULL,
-    },
-    [GGML_TYPE_IQ4_NL] = {
+    };
+    type_traits[GGML_TYPE_IQ4_NL] = ggml_type_traits{
         .type_name                = "iq4_nl",
         .blck_size                = QK4_NL,
         .type_size                = sizeof(block_iq4_nl),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq4_nl,
         .from_float_ref           = (ggml_from_float_t)quantize_row_iq4_nl_ref,
-    },
-    [GGML_TYPE_IQ4_XS] = {
+    };
+    type_traits[GGML_TYPE_IQ4_XS] = ggml_type_traits{
         .type_name                = "iq4_xs",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_iq4_xs),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_iq4_xs,
         .from_float_ref           = (ggml_from_float_t)quantize_row_iq4_xs_ref,
-    },
-    [GGML_TYPE_Q8_K] = {
+    };
+    type_traits[GGML_TYPE_Q8_K] = ggml_type_traits{
         .type_name                = "q8_K",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_q8_K),
         .is_quantized             = true,
-    },
-    [GGML_TYPE_BF16] = {
+    };
+    type_traits[GGML_TYPE_BF16] = ggml_type_traits{
         .type_name                = "bf16",
         .blck_size                = 1,
         .type_size                = sizeof(ggml_bf16_t),
         .is_quantized             = false,
         .to_float                 = (ggml_to_float_t) ggml_bf16_to_fp32_row,
         .from_float_ref           = (ggml_from_float_t) ggml_fp32_to_bf16_row_ref,
-    },
-    [31] = { // GGML_TYPE_Q4_0_4_4
+    };
+    type_traits[31] = ggml_type_traits{ // GGML_TYPE_Q4_0_4_4
         .type_name                = "TYPE_Q4_0_4_4 REMOVED, use Q4_0 with runtime repacking",
         .blck_size                = 0,
         .type_size                = 0,
         .is_quantized             = false,
-    },
-    [32] = { // GGML_TYPE_Q4_0_4_8
+    };
+    type_traits[32] = ggml_type_traits{ // GGML_TYPE_Q4_0_4_8
         .type_name                = "TYPE_Q4_0_4_8 REMOVED, use Q4_0 with runtime repacking",
         .blck_size                = 0,
         .type_size                = 0,
         .is_quantized             = false,
-    },
-    [33] = { // GGML_TYPE_Q4_0_8_8
+    };
+    type_traits[33] = ggml_type_traits{ // GGML_TYPE_Q4_0_8_8
         .type_name                = "TYPE_Q4_0_8_8 REMOVED, use Q4_0 with runtime repacking",
         .blck_size                = 0,
         .type_size                = 0,
         .is_quantized             = false,
-    },
-    [GGML_TYPE_TQ1_0] = {
+    };
+    type_traits[GGML_TYPE_TQ1_0] = ggml_type_traits{
         .type_name                = "tq1_0",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_tq1_0),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_tq1_0,
         .from_float_ref           = (ggml_from_float_t) quantize_row_tq1_0_ref,
-    },
-    [GGML_TYPE_TQ2_0] = {
+    };
+    type_traits[GGML_TYPE_TQ2_0] = ggml_type_traits{
         .type_name                = "tq2_0",
         .blck_size                = QK_K,
         .type_size                = sizeof(block_tq2_0),
         .is_quantized             = true,
         .to_float                 = (ggml_to_float_t) dequantize_row_tq2_0,
         .from_float_ref           = (ggml_from_float_t) quantize_row_tq2_0_ref,
-    },
-    [36] = { // GGML_TYPE_IQ4_NL_4_4
+    };
+    type_traits[36] = ggml_type_traits{ // GGML_TYPE_IQ4_NL_4_4
         .type_name                = "TYPE_IQ4_NL_4_4 REMOVED, use IQ4_NL with runtime repacking",
         .blck_size                = 0,
         .type_size                = 0,
         .is_quantized             = false,
-    },
-    [37] = { // GGML_TYPE_IQ4_NL_4_8
+    };
+    type_traits[37] = ggml_type_traits{ // GGML_TYPE_IQ4_NL_4_8
         .type_name                = "TYPE_IQ4_NL_4_8 REMOVED, use IQ4_NL with runtime repacking",
         .blck_size                = 0,
         .type_size                = 0,
         .is_quantized             = false,
-    },
-    [38] = { // GGML_TYPE_IQ4_NL_8_8
+    };
+    type_traits[38] = ggml_type_traits{ // GGML_TYPE_IQ4_NL_8_8
         .type_name                = "TYPE_IQ4_NL_8_8 REMOVED, use IQ4_NL with runtime repacking",
         .blck_size                = 0,
         .type_size                = 0,
         .is_quantized             = false,
-    },
-};
+    };
+    return true;
+}
+static const bool type_traits_init_ = type_traits_init_impl();
 
 const struct ggml_type_traits * ggml_get_type_traits(enum ggml_type type) {
     assert(type >= 0);
@@ -1591,7 +1594,7 @@ struct ggml_context * ggml_init(struct ggml_init_params params) {
 
     ggml_critical_section_end();
 
-    struct ggml_context * ctx = GGML_MALLOC(sizeof(struct ggml_context));
+    struct ggml_context * ctx = (ggml_context*) GGML_MALLOC(sizeof(struct ggml_context));
 
     // allow to call ggml_init with 0 size
     if (params.mem_size == 0) {
@@ -1686,7 +1689,7 @@ static struct ggml_object * ggml_new_object(struct ggml_context * ctx, enum ggml
     GGML_ASSERT(size <= SIZE_MAX - (GGML_MEM_ALIGN - 1));
     size_t size_needed = GGML_PAD(size, GGML_MEM_ALIGN);
 
-    char * const mem_buffer = ctx->mem_buffer;
+    char * const mem_buffer = (char*) ctx->mem_buffer;
     struct ggml_object * const obj_new = (struct ggml_object *)(mem_buffer + cur_end);
 
     // integer overflow checks
@@ -1945,7 +1948,7 @@ struct ggml_tensor * ggml_view_tensor(
 struct ggml_tensor * ggml_get_first_tensor(const struct ggml_context * ctx) {
     struct ggml_object * obj = ctx->objects_begin;
 
-    char * const mem_buffer = ctx->mem_buffer;
+    char * const mem_buffer = (char*) ctx->mem_buffer;
 
     while (obj != NULL) {
         if (obj->type == GGML_OBJECT_TYPE_TENSOR) {
@@ -1962,7 +1965,7 @@ struct ggml_tensor * ggml_get_next_tensor(const struct ggml_context * ctx, struc
     struct ggml_object * obj = (struct ggml_object *) ((char *)tensor - GGML_OBJECT_SIZE);
     obj = obj->next;
 
-    char * const mem_buffer = ctx->mem_buffer;
+    char * const mem_buffer = (char*) ctx->mem_buffer;
 
     while (obj != NULL) {
         if (obj->type == GGML_OBJECT_TYPE_TENSOR) {
@@ -1978,7 +1981,7 @@ struct ggml_tensor * ggml_get_next_tensor(const struct ggml_context * ctx, struc
 struct ggml_tensor * ggml_get_tensor(struct ggml_context * ctx, const char * name) {
     struct ggml_object * obj = ctx->objects_begin;
 
-    char * const mem_buffer = ctx->mem_buffer;
+    char * const mem_buffer = (char*) ctx->mem_buffer;
 
     while (obj != NULL) {
         if (obj->type == GGML_OBJECT_TYPE_TENSOR) {
@@ -6290,7 +6293,7 @@ struct hash_map {
 };
 
 static struct hash_map * ggml_new_hash_map(size_t size) {
-    struct hash_map * result = GGML_MALLOC(sizeof(struct hash_map));
+    struct hash_map * result = (hash_map*) GGML_MALLOC(sizeof(struct hash_map));
     result->set = ggml_hash_set_new(size);
     result->vals = GGML_CALLOC(result->set.size, sizeof(struct ggml_tensor *));
     return result;
@@ -6764,7 +6767,7 @@ static void ggml_compute_backward(
         } break;
         case GGML_OP_POOL_2D: {
             if (src0_needs_grads) {
-                const enum ggml_op_pool op = ggml_get_op_params_i32(tensor, 0);
+                const enum ggml_op_pool op = (enum ggml_op_pool) ggml_get_op_params_i32(tensor, 0);
                 const      int32_t      k0 = ggml_get_op_params_i32(tensor, 1);
                 const      int32_t      k1 = ggml_get_op_params_i32(tensor, 2);
                 const      int32_t      s0 = ggml_get_op_params_i32(tensor, 3);
@@ -6980,7 +6983,7 @@ void ggml_build_backward_expand(
 
     memset(cgraph->grads,     0, cgraph->visited_hash_set.size*sizeof(struct ggml_tensor *));
     memset(cgraph->grad_accs, 0, cgraph->visited_hash_set.size*sizeof(struct ggml_tensor *));
-    bool * grads_needed = calloc(cgraph->visited_hash_set.size, sizeof(bool));
+    bool * grads_needed = (bool*) calloc(cgraph->visited_hash_set.size, sizeof(bool));
 
     {
         bool any_params = false;
@@ -7110,14 +7113,14 @@ struct ggml_cgraph * ggml_new_graph_custom(struct ggml_context * ctx, size_t siz
 
     void * p = cgraph + 1;
 
-    struct ggml_tensor ** nodes_ptr      =         incr_ptr_aligned(&p, size      * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *));
-    struct ggml_tensor ** leafs_ptr      =         incr_ptr_aligned(&p, size      * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *));
-    int32_t             * use_counts_ptr =         incr_ptr_aligned(&p, hash_size * sizeof(int32_t), sizeof(int32_t));
-    struct ggml_tensor ** hash_keys_ptr  =         incr_ptr_aligned(&p, hash_size * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *));
-    struct ggml_tensor ** grads_ptr      = grads ? incr_ptr_aligned(&p, hash_size * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *)) : NULL;
-    struct ggml_tensor ** grad_accs_ptr  = grads ? incr_ptr_aligned(&p, hash_size * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *)) : NULL;
+    struct ggml_tensor ** nodes_ptr      =         (ggml_tensor**) incr_ptr_aligned(&p, size      * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *));
+    struct ggml_tensor ** leafs_ptr      =         (ggml_tensor**) incr_ptr_aligned(&p, size      * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *));
+    int32_t             * use_counts_ptr =         (int*) incr_ptr_aligned(&p, hash_size * sizeof(int32_t), sizeof(int32_t));
+    struct ggml_tensor ** hash_keys_ptr  =         (ggml_tensor**) incr_ptr_aligned(&p, hash_size * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *));
+    struct ggml_tensor ** grads_ptr      = (struct ggml_tensor **) (grads ? incr_ptr_aligned(&p, hash_size * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *)) : NULL);
+    struct ggml_tensor ** grad_accs_ptr  = (struct ggml_tensor **) (grads ? incr_ptr_aligned(&p, hash_size * sizeof(struct ggml_tensor *), sizeof(struct ggml_tensor *)) : NULL);
 
-    ggml_bitset_t * hash_used = incr_ptr_aligned(&p, ggml_bitset_size(hash_size) * sizeof(ggml_bitset_t), sizeof(ggml_bitset_t));
+    ggml_bitset_t * hash_used = (unsigned int*) incr_ptr_aligned(&p, ggml_bitset_size(hash_size) * sizeof(ggml_bitset_t), sizeof(ggml_bitset_t));
 
     // check that we allocated the correct amount of memory
     assert(obj_size == (size_t)((char *)p - (char *)cgraph));
@@ -7766,7 +7769,7 @@ void ggml_log_set(ggml_log_callback log_callback, void * user_data) {
 
 void ggml_threadpool_params_init(struct ggml_threadpool_params * p, int n_threads) {
     p->n_threads  = n_threads;
-    p->prio       = 0;     // default priority (usually means normal or inherited)
+    p->prio       = (ggml_sched_priority) 0;     // default priority (usually means normal or inherited)
     p->poll       = 50;    // hybrid-polling enabled
     p->strict_cpu = false; // no strict placement (all threads share same cpumask)
     p->paused     = false; // threads are ready to go

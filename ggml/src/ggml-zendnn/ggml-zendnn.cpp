@@ -3,7 +3,7 @@
 #include "ggml-backend-impl.h"
 #include "ggml-impl.h"
 
-#define GGML_COMMON_DECL_CPP
+#define GGML_COMMON_DECL_C
 #include "ggml-common.h"
 
 #include "zendnnl.hpp"

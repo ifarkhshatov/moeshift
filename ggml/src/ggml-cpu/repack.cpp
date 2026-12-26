@@ -1,5 +1,5 @@
 #define GGML_COMMON_IMPL_CPP
-#define GGML_COMMON_DECL_CPP
+#define GGML_COMMON_DECL_C
 #include "ggml-common.h"
 #include "ggml-backend-impl.h"
 
@@ -2837,11 +2837,11 @@ static block_q4_Kx8 make_block_q4_Kx8(block_q4_K * in, unsigned int blck_size_in
     block_q4_Kx8 out;
     //Delta(scale) and dmin values of the eight Q4_K structures are copied onto the output interleaved structure
     for (int i = 0; i < 8; i++) {
-        out.d[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d;
+        out.d[i] = in[i].d;
     }
 
     for (int i = 0; i < 8; i++) {
-        out.dmin[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.dmin;
+        out.dmin[i] = in[i].dmin;
     }
 
     const int end = QK_K * 4 / blck_size_interleave;
@@ -2914,11 +2914,11 @@ static block_q4_Kx16 make_block_q4_Kx16(block_q4_K * in, unsigned int blck_size_
     block_q4_Kx16 out;
     //Delta(scale) and dmin values of the 16 Q4_K structures are copied onto the output interleaved structure
     for (int i = 0; i < 16; i++) {
-        out.d[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d;
+        out.d[i] = in[i].d;
     }
 
     for (int i = 0; i < 16; i++) {
-        out.dmin[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.dmin;
+        out.dmin[i] = in[i].dmin;
     }
 
     const int end = QK_K * 8 / blck_size_interleave;
@@ -2967,11 +2967,11 @@ static block_q2_Kx8 make_block_q2_Kx8(block_q2_K * in, unsigned int blck_size_in
 
     // Delta(scale) and dmin values of the eight Q2_K structures are copied onto the output interleaved structure
     for (int i = 0; i < 8; i++) {
-        out.d[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d;
+        out.d[i] = in[i].d;
     }
 
     for (int i = 0; i < 8; i++) {
-        out.dmin[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.dmin;
+        out.dmin[i] = in[i].dmin;
     }
 
     const int end = QK_K * 2 / blck_size_interleave;
@@ -3008,11 +3008,11 @@ static block_q5_Kx8 make_block_q5_Kx8(block_q5_K * in, unsigned int blck_size_in
     block_q5_Kx8 out;
     //Delta(scale) and dmin values of the eight Q5_K structures are copied onto the output interleaved structure
     for (int i = 0; i < 8; i++) {
-        out.d[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d;
+        out.d[i] = in[i].d;
     }
 
     for (int i = 0; i < 8; i++) {
-        out.dmin[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.dmin;
+        out.dmin[i] = in[i].dmin;
     }
 
     const int end = QK_K * 4 / blck_size_interleave;
@@ -3141,8 +3141,8 @@ static block_q2_Kx16 make_block_q2_Kx16(const block_q2_K * in, unsigned int blck
 
     // 1. Copy Super-Scales (d) and Super-Mins (dmin)
     for (int i = 0; i < N_COLS; i++) {
-        out.d[i]    = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d;
-        out.dmin[i] = in[i].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.dmin;
+        out.d[i]    = in[i].d;
+        out.dmin[i] = in[i].dmin;
     }
 
     // 2. Interleave Q2_K Data

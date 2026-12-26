@@ -47,7 +47,7 @@
 
 #include "kai_common.h"
 
-#define GGML_COMMON_DECL_CPP
+#define GGML_COMMON_DECL_C
 #include "ggml-common.h"
 
 static constexpr int      GGML_KLEIDIAI_MAX_KERNEL_SLOTS = 2;

@@ -23,11 +23,11 @@
 #define UNUSED GGML_UNUSED
 
 void quantize_row_q1_0(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q1_0_ref(x, y, k);
+    quantize_row_q1_0_ref(x, (block_q1_0*) y, k);
 }
 
 void quantize_row_q2_0(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q2_0_ref(x, y, k);
+    quantize_row_q2_0_ref(x, (block_q2_0*) y, k);
 }
 
 void ggml_vec_dot_q2_0_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
@@ -41,8 +41,8 @@ void ggml_vec_dot_q2_0_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q2_0 * GGML_RESTRICT x = vx;
-    const block_q8_0 * GGML_RESTRICT y = vy;
+    const block_q2_0 * GGML_RESTRICT x = (const block_q2_0*) vx;
+    const block_q8_0 * GGML_RESTRICT y = (const block_q8_0*) vy;
 
     float sumf = 0.0f;
 
@@ -79,35 +79,35 @@ void ggml_vec_dot_q2_0_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, c
 }
 
 void quantize_row_q4_0(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q4_0_ref(x, y, k);
+    quantize_row_q4_0_ref(x, (block_q4_0*) y, k);
 }
 
 void quantize_row_q4_1(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q4_1_ref(x, y, k);
+    quantize_row_q4_1_ref(x, (block_q4_1*) y, k);
 }
 
 void quantize_row_q5_0(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q5_0_ref(x, y, k);
+    quantize_row_q5_0_ref(x, (block_q5_0*) y, k);
 }
 
 void quantize_row_q5_1(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q5_1_ref(x, y, k);
+    quantize_row_q5_1_ref(x, (block_q5_1*) y, k);
 }
 
 void quantize_row_q8_0_generic(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q8_0_ref(x, y, k);
+    quantize_row_q8_0_ref(x, (block_q8_0*) y, k);
 }
 
 void quantize_row_q8_1_generic(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q8_1_ref(x, y, k);
+    quantize_row_q8_1_ref(x, (block_q8_1*) y, k);
 }
 
 void quantize_row_mxfp4(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_mxfp4_ref(x, y, k);
+    quantize_row_mxfp4_ref(x, (block_mxfp4*) y, k);
 }
 
 void quantize_row_nvfp4(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_nvfp4_ref(x, y, k);
+    quantize_row_nvfp4_ref(x, (block_nvfp4*) y, k);
 }
 
 //
@@ -117,20 +117,20 @@ void quantize_row_nvfp4(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, i
 //========================- 2-bit (de)-quantization
 
 void quantize_row_q2_K(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, int64_t k) {
-    quantize_row_q2_K_ref(x, vy, k);
+    quantize_row_q2_K_ref(x, (block_q2_K*) vy, k);
 }
 
 //========================= 3-bit (de)-quantization
 
 void quantize_row_q3_K(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, int64_t k) {
-    quantize_row_q3_K_ref(x, vy, k);
+    quantize_row_q3_K_ref(x, (block_q3_K*) vy, k);
 }
 
 // ====================== 4-bit (de)-quantization
 
 void quantize_row_q4_K(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, int64_t k) {
     assert(k % QK_K == 0);
-    block_q4_K * GGML_RESTRICT y = vy;
+    block_q4_K * GGML_RESTRICT y = (block_q4_K*) vy;
     quantize_row_q4_K_ref(x, y, k);
 }
 
@@ -138,7 +138,7 @@ void quantize_row_q4_K(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, i
 
 void quantize_row_q5_K(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, int64_t k) {
     assert(k % QK_K == 0);
-    block_q5_K * GGML_RESTRICT y = vy;
+    block_q5_K * GGML_RESTRICT y = (block_q5_K*) vy;
     quantize_row_q5_K_ref(x, y, k);
 }
 
@@ -146,7 +146,7 @@ void quantize_row_q5_K(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, i
 
 void quantize_row_q6_K(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, int64_t k) {
     assert(k % QK_K == 0);
-    block_q6_K * GGML_RESTRICT y = vy;
+    block_q6_K * GGML_RESTRICT y = (block_q6_K*) vy;
     quantize_row_q6_K_ref(x, y, k);
 }
 
@@ -154,20 +154,20 @@ void quantize_row_q6_K(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, i
 
 void quantize_row_tq1_0(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, int64_t k) {
     assert(k % QK_K == 0);
-    block_tq1_0 * GGML_RESTRICT y = vy;
+    block_tq1_0 * GGML_RESTRICT y = (block_tq1_0*) vy;
     quantize_row_tq1_0_ref(x, y, k);
 }
 
 void quantize_row_tq2_0(const float * GGML_RESTRICT x, void * GGML_RESTRICT vy, int64_t k) {
     assert(k % QK_K == 0);
-    block_tq2_0 * GGML_RESTRICT y = vy;
+    block_tq2_0 * GGML_RESTRICT y = (block_tq2_0*) vy;
     quantize_row_tq2_0_ref(x, y, k);
 }
 
 //===================================== Q8_K ==============================================
 
 void quantize_row_q8_K_generic(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
-    quantize_row_q8_K_ref(x, y, k);
+    quantize_row_q8_K_ref(x, (block_q8_K*) y, k);
 }
 
 //===================================== Dot products =================================
@@ -183,8 +183,8 @@ void ggml_vec_dot_q1_0_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q1_0 * GGML_RESTRICT x = vx;
-    const block_q8_0 * GGML_RESTRICT y = vy;
+    const block_q1_0 * GGML_RESTRICT x = (const block_q1_0*) vx;
+    const block_q8_0 * GGML_RESTRICT y = (const block_q8_0*) vy;
 
     float sumf = 0.0;
 
@@ -234,8 +234,8 @@ void ggml_vec_dot_q4_0_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q4_0 * GGML_RESTRICT x = vx;
-    const block_q8_0 * GGML_RESTRICT y = vy;
+    const block_q4_0 * GGML_RESTRICT x = (const block_q4_0*) vx;
+    const block_q8_0 * GGML_RESTRICT y = (const block_q8_0*) vy;
 
     int ib = 0;
     float sumf = 0;
@@ -271,8 +271,8 @@ void ggml_vec_dot_q4_1_q8_1_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q4_1 * GGML_RESTRICT x = vx;
-    const block_q8_1 * GGML_RESTRICT y = vy;
+    const block_q4_1 * GGML_RESTRICT x = (const block_q4_1*) vx;
+    const block_q8_1 * GGML_RESTRICT y = (const block_q8_1*) vy;
 
     int ib = 0;
     float sumf = 0;
@@ -305,8 +305,8 @@ void ggml_vec_dot_mxfp4_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     assert(n % QK_MXFP4 == 0);
     static_assert(QK_MXFP4 == QK8_0, "QK_MXFP4 and QK8_0 must be the same");
 
-    const block_mxfp4 * GGML_RESTRICT x = vx;
-    const block_q8_0 * GGML_RESTRICT y = vy;
+    const block_mxfp4 * GGML_RESTRICT x = (const block_mxfp4*) vx;
+    const block_q8_0 * GGML_RESTRICT y = (const block_q8_0*) vy;
 
     const int nb = n / QK_MXFP4;
 
@@ -336,8 +336,8 @@ void ggml_vec_dot_nvfp4_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     UNUSED(bs);
     assert(n % QK_NVFP4 == 0);
 
-    const block_nvfp4 * GGML_RESTRICT x = vx;
-    const block_q8_0 * GGML_RESTRICT y = vy;
+    const block_nvfp4 * GGML_RESTRICT x = (const block_nvfp4*) vx;
+    const block_q8_0 * GGML_RESTRICT y = (const block_q8_0*) vy;
 
     const int nb = n / QK_NVFP4;
 
@@ -378,8 +378,8 @@ void ggml_vec_dot_q5_0_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q5_0 * GGML_RESTRICT x = vx;
-    const block_q8_0 * GGML_RESTRICT y = vy;
+    const block_q5_0 * GGML_RESTRICT x = (const block_q5_0*) vx;
+    const block_q8_0 * GGML_RESTRICT y = (const block_q8_0*) vy;
 
     for (; ib < nb; ++ib) {
         uint32_t qh;
@@ -421,8 +421,8 @@ void ggml_vec_dot_q5_1_q8_1_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q5_1 * GGML_RESTRICT x = vx;
-    const block_q8_1 * GGML_RESTRICT y = vy;
+    const block_q5_1 * GGML_RESTRICT x = (const block_q5_1*) vx;
+    const block_q8_1 * GGML_RESTRICT y = (const block_q8_1*) vy;
 
     for (; ib < nb; ++ib) {
         uint32_t qh;
@@ -460,8 +460,8 @@ void ggml_vec_dot_q8_0_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q8_0 * GGML_RESTRICT x = vx;
-    const block_q8_0 * GGML_RESTRICT y = vy;
+    const block_q8_0 * GGML_RESTRICT x = (const block_q8_0*) vx;
+    const block_q8_0 * GGML_RESTRICT y = (const block_q8_0*) vy;
 
     int ib = 0;
     float sumf = 0;
@@ -486,8 +486,8 @@ void ggml_vec_dot_tq1_0_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     UNUSED(by);
     UNUSED(bs);
 
-    const block_tq1_0 * GGML_RESTRICT x = vx;
-    const block_q8_K  * GGML_RESTRICT y = vy;
+    const block_tq1_0 * GGML_RESTRICT x = (const block_tq1_0*) vx;
+    const block_q8_K  * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -538,8 +538,8 @@ void ggml_vec_dot_tq2_0_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     UNUSED(by);
     UNUSED(bs);
 
-    const block_tq2_0 * GGML_RESTRICT x = vx;
-    const block_q8_K  * GGML_RESTRICT y = vy;
+    const block_tq2_0 * GGML_RESTRICT x = (const block_tq2_0*) vx;
+    const block_q8_K  * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
     float sumf = 0.0f;
@@ -570,8 +570,8 @@ void ggml_vec_dot_q2_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q2_K * GGML_RESTRICT x = vx;
-    const block_q8_K * GGML_RESTRICT y = vy;
+    const block_q2_K * GGML_RESTRICT x = (const block_q2_K*) vx;
+    const block_q8_K * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -626,8 +626,8 @@ void ggml_vec_dot_q3_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     const uint32_t kmask1 = 0x03030303;
     const uint32_t kmask2 = 0x0f0f0f0f;
 
-    const block_q3_K * GGML_RESTRICT x = vx;
-    const block_q8_K * GGML_RESTRICT y = vy;
+    const block_q3_K * GGML_RESTRICT x = (const block_q3_K*) vx;
+    const block_q8_K * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -702,8 +702,8 @@ void ggml_vec_dot_q4_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q4_K * GGML_RESTRICT x = vx;
-    const block_q8_K * GGML_RESTRICT y = vy;
+    const block_q4_K * GGML_RESTRICT x = (const block_q4_K*) vx;
+    const block_q8_K * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -777,8 +777,8 @@ void ggml_vec_dot_q5_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q5_K * GGML_RESTRICT x = vx;
-    const block_q8_K * GGML_RESTRICT y = vy;
+    const block_q5_K * GGML_RESTRICT x = (const block_q5_K*) vx;
+    const block_q8_K * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -857,8 +857,8 @@ void ggml_vec_dot_q6_K_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, c
     UNUSED(by);
     UNUSED(bs);
 
-    const block_q6_K * GGML_RESTRICT x = vx;
-    const block_q8_K * GGML_RESTRICT y = vy;
+    const block_q6_K * GGML_RESTRICT x = (const block_q6_K*) vx;
+    const block_q8_K * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -912,8 +912,8 @@ void ggml_vec_dot_iq2_xxs_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs
     UNUSED(by);
     UNUSED(bs);
 
-    const block_iq2_xxs * GGML_RESTRICT x = vx;
-    const block_q8_K    * GGML_RESTRICT y = vy;
+    const block_iq2_xxs * GGML_RESTRICT x = (const block_iq2_xxs*) vx;
+    const block_q8_K    * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -954,8 +954,8 @@ void ggml_vec_dot_iq2_xs_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs,
     UNUSED(by);
     UNUSED(bs);
 
-    const block_iq2_xs * GGML_RESTRICT x = vx;
-    const block_q8_K   * GGML_RESTRICT y = vy;
+    const block_iq2_xs * GGML_RESTRICT x = (const block_iq2_xs*) vx;
+    const block_q8_K   * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -1004,8 +1004,8 @@ void ggml_vec_dot_iq2_s_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     UNUSED(by);
     UNUSED(bs);
 
-    const block_iq2_s * GGML_RESTRICT x = vx;
-    const block_q8_K  * GGML_RESTRICT y = vy;
+    const block_iq2_s * GGML_RESTRICT x = (const block_iq2_s*) vx;
+    const block_q8_K  * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -1056,8 +1056,8 @@ void ggml_vec_dot_iq3_xxs_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs
     UNUSED(by);
     UNUSED(bs);
 
-    const block_iq3_xxs * GGML_RESTRICT x = vx;
-    const block_q8_K    * GGML_RESTRICT y = vy;
+    const block_iq3_xxs * GGML_RESTRICT x = (const block_iq3_xxs*) vx;
+    const block_q8_K    * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -1100,8 +1100,8 @@ void ggml_vec_dot_iq3_s_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     UNUSED(by);
     UNUSED(bs);
 
-    const block_iq3_s * GGML_RESTRICT x = vx;
-    const block_q8_K  * GGML_RESTRICT y = vy;
+    const block_iq3_s * GGML_RESTRICT x = (const block_iq3_s*) vx;
+    const block_q8_K  * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -1156,8 +1156,8 @@ void ggml_vec_dot_iq1_s_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     UNUSED(by);
     UNUSED(bs);
 
-    const block_iq1_s * GGML_RESTRICT x = vx;
-    const block_q8_K  * GGML_RESTRICT y = vy;
+    const block_iq1_s * GGML_RESTRICT x = (const block_iq1_s*) vx;
+    const block_q8_K  * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -1199,8 +1199,8 @@ void ggml_vec_dot_iq1_m_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     UNUSED(by);
     UNUSED(bs);
 
-    const block_iq1_m * GGML_RESTRICT x = vx;
-    const block_q8_K  * GGML_RESTRICT y = vy;
+    const block_iq1_m * GGML_RESTRICT x = (const block_iq1_m*) vx;
+    const block_q8_K  * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -1261,8 +1261,8 @@ void ggml_vec_dot_iq4_nl_q8_0_generic(int n, float * GGML_RESTRICT s, size_t bs,
     assert(n % QK4_NL == 0);
     static_assert(QK4_NL == QK8_0, "QK4_NL and QK8_0 must be the same");
 
-    const block_iq4_nl * GGML_RESTRICT x = vx;
-    const block_q8_0   * GGML_RESTRICT y = vy;
+    const block_iq4_nl * GGML_RESTRICT x = (const block_iq4_nl*) vx;
+    const block_q8_0   * GGML_RESTRICT y = (const block_q8_0*) vy;
 
     const int nb = n / QK4_NL;
 
@@ -1289,8 +1289,8 @@ void ggml_vec_dot_iq4_xs_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs,
     UNUSED(bs);
     assert(n % QK_K == 0);
 
-    const block_iq4_xs * GGML_RESTRICT x = vx;
-    const block_q8_K   * GGML_RESTRICT y = vy;
+    const block_iq4_xs * GGML_RESTRICT x = (const block_iq4_xs*) vx;
+    const block_q8_K   * GGML_RESTRICT y = (const block_q8_K*) vy;
 
     const int nb = n / QK_K;
 
@@ -1331,7 +1331,7 @@ void ggml_vec_dot_iq4_xs_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs,
 
 void quantize_row_iq4_nl(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {
     assert(k % QK4_NL == 0);
-    quantize_row_iq4_nl_ref(x, y, k);
+    quantize_row_iq4_nl_ref(x, (block_iq4_nl*) y, k);
 }
 
 void quantize_row_iq4_xs(const float * GGML_RESTRICT x, void * GGML_RESTRICT y, int64_t k) {

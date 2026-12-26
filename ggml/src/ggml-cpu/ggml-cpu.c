@@ -208,32 +208,33 @@ typedef pthread_t ggml_thread_t;
 #include <TargetConditionals.h>
 #endif
 
-static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
-    [GGML_TYPE_F32] = {
+static struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT];
+static bool type_traits_cpu_init_impl(void) {
+    type_traits_cpu[GGML_TYPE_F32] = ggml_type_traits_cpu{
         .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_fp32,
         .vec_dot                  = (ggml_vec_dot_t) ggml_vec_dot_f32,
         .vec_dot_type             = GGML_TYPE_F32,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_F16] = {
+    };
+    type_traits_cpu[GGML_TYPE_F16] = ggml_type_traits_cpu{
         .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_fp16,
         .vec_dot                  = (ggml_vec_dot_t) ggml_vec_dot_f16,
         .vec_dot_type             = GGML_TYPE_F16,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q1_0] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q1_0] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q1_0,
         .vec_dot                  = ggml_vec_dot_q1_0_q8_0,
         .vec_dot_type             = GGML_TYPE_Q8_0,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q2_0] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q2_0] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q2_0,
         .vec_dot                  = ggml_vec_dot_q2_0_q8_0,
         .vec_dot_type             = GGML_TYPE_Q8_0,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q4_0] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q4_0] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q4_0,
         .vec_dot                  = ggml_vec_dot_q4_0_q8_0,
         .vec_dot_type             = GGML_TYPE_Q8_0,
@@ -242,8 +243,8 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
 #else
         .nrows                    = 1,
 #endif
-    },
-    [GGML_TYPE_Q4_1] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q4_1] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q4_1,
         .vec_dot                  = ggml_vec_dot_q4_1_q8_1,
         .vec_dot_type             = GGML_TYPE_Q8_1,
@@ -252,20 +253,20 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
 #else
         .nrows                    = 1,
 #endif
-    },
-    [GGML_TYPE_Q5_0] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q5_0] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q5_0,
         .vec_dot                  = ggml_vec_dot_q5_0_q8_0,
         .vec_dot_type             = GGML_TYPE_Q8_0,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q5_1] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q5_1] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q5_1,
         .vec_dot                  = ggml_vec_dot_q5_1_q8_1,
         .vec_dot_type             = GGML_TYPE_Q8_1,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q8_0] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q8_0] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q8_0,
         .vec_dot                  = ggml_vec_dot_q8_0_q8_0,
         .vec_dot_type             = GGML_TYPE_Q8_0,
@@ -274,37 +275,37 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
 #else
         .nrows                    = 1,
 #endif
-    },
-    [GGML_TYPE_Q8_1] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q8_1] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q8_1,
         .vec_dot_type             = GGML_TYPE_Q8_1,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_MXFP4] = {
+    };
+    type_traits_cpu[GGML_TYPE_MXFP4] = ggml_type_traits_cpu{
         .from_float               = quantize_row_mxfp4,
         .vec_dot                  = ggml_vec_dot_mxfp4_q8_0,
         .vec_dot_type             = GGML_TYPE_Q8_0,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_NVFP4] = {
+    };
+    type_traits_cpu[GGML_TYPE_NVFP4] = ggml_type_traits_cpu{
         .from_float               = quantize_row_nvfp4,
         .vec_dot                  = ggml_vec_dot_nvfp4_q8_0,
         .vec_dot_type             = GGML_TYPE_Q8_0,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q2_K] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q2_K] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q2_K,
         .vec_dot                  = ggml_vec_dot_q2_K_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q3_K] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q3_K] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q3_K,
         .vec_dot                  = ggml_vec_dot_q3_K_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q4_K] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q4_K] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q4_K,
         .vec_dot                  = ggml_vec_dot_q4_K_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
@@ -313,14 +314,14 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
 #else
         .nrows                    = 1,
 #endif
-    },
-    [GGML_TYPE_Q5_K] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q5_K] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q5_K,
         .vec_dot                  = ggml_vec_dot_q5_K_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q6_K] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q6_K] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q6_K,
         .vec_dot                  = ggml_vec_dot_q6_K_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
@@ -329,87 +330,89 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
 #else
         .nrows                    = 1,
 #endif
-    },
-    [GGML_TYPE_IQ2_XXS] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ2_XXS] = ggml_type_traits_cpu{
         .from_float               = NULL,
         .vec_dot                  = ggml_vec_dot_iq2_xxs_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_IQ2_XS] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ2_XS] = ggml_type_traits_cpu{
         .from_float               = NULL,
         .vec_dot                  = ggml_vec_dot_iq2_xs_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_IQ3_XXS] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ3_XXS] = ggml_type_traits_cpu{
         // NOTE: from_float for iq3 and iq2_s was removed because these quants require initialization in ggml_quantize_init
         //.from_float               = quantize_row_iq3_xxs,
         .vec_dot                  = ggml_vec_dot_iq3_xxs_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_IQ3_S] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ3_S] = ggml_type_traits_cpu{
         //.from_float               = quantize_row_iq3_s,
         .vec_dot                  = ggml_vec_dot_iq3_s_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_IQ2_S] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ2_S] = ggml_type_traits_cpu{
         //.from_float               = quantize_row_iq2_s,
         .vec_dot                  = ggml_vec_dot_iq2_s_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_IQ1_S] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ1_S] = ggml_type_traits_cpu{
         .from_float               = NULL,
         .vec_dot                  = ggml_vec_dot_iq1_s_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_IQ1_M] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ1_M] = ggml_type_traits_cpu{
         .from_float               = NULL,
         .vec_dot                  = ggml_vec_dot_iq1_m_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_IQ4_NL] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ4_NL] = ggml_type_traits_cpu{
         .from_float               = quantize_row_iq4_nl,
         .vec_dot                  = ggml_vec_dot_iq4_nl_q8_0,
         .vec_dot_type             = GGML_TYPE_Q8_0,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_IQ4_XS] = {
+    };
+    type_traits_cpu[GGML_TYPE_IQ4_XS] = ggml_type_traits_cpu{
         .from_float               = quantize_row_iq4_xs,
         .vec_dot                  = ggml_vec_dot_iq4_xs_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_Q8_K] = {
+    };
+    type_traits_cpu[GGML_TYPE_Q8_K] = ggml_type_traits_cpu{
         .from_float               = quantize_row_q8_K,
-    },
-    [GGML_TYPE_BF16] = {
+    };
+    type_traits_cpu[GGML_TYPE_BF16] = ggml_type_traits_cpu{
         .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_bf16,
         .vec_dot                  = (ggml_vec_dot_t) ggml_vec_dot_bf16,
         .vec_dot_type             = GGML_TYPE_BF16,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_TQ1_0] = {
+    };
+    type_traits_cpu[GGML_TYPE_TQ1_0] = ggml_type_traits_cpu{
         .from_float               = quantize_row_tq1_0,
         .vec_dot                  = ggml_vec_dot_tq1_0_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_TQ2_0] = {
+    };
+    type_traits_cpu[GGML_TYPE_TQ2_0] = ggml_type_traits_cpu{
         .from_float               = quantize_row_tq2_0,
         .vec_dot                  = ggml_vec_dot_tq2_0_q8_K,
         .vec_dot_type             = GGML_TYPE_Q8_K,
         .nrows                    = 1,
-    },
-    [GGML_TYPE_I32] = {
+    };
+    type_traits_cpu[GGML_TYPE_I32] = ggml_type_traits_cpu{
         .from_float               = (ggml_from_float_t) ggml_cpu_fp32_to_i32,
-    },
-};
+    };
+    return true;
+}
+static const bool type_traits_cpu_init_ = type_traits_cpu_init_impl();
 
 const struct ggml_type_traits_cpu * ggml_get_type_traits_cpu(enum ggml_type type) {
     return &type_traits_cpu[type];
@@ -567,7 +570,7 @@ struct ggml_state {
     struct ggml_numa_nodes numa;
 };
 
-static struct ggml_state g_state = {0};
+static struct ggml_state g_state = {(ggml_numa_strategy) 0};
 
 void ggml_barrier(struct ggml_threadpool * tp) {
     int n_threads = atomic_load_explicit(&tp->n_graph, memory_order_relaxed) & GGML_THREADPOOL_N_THREADS_MASK;
@@ -767,7 +770,7 @@ struct ggml_tensor * ggml_set_i32 (struct ggml_tensor * tensor, int32_t value) {
     const int nc    = tensor->ne[0];
     const size_t n1 = tensor->nb[1];
 
-    char * const data = tensor->data;
+    char * const data = (char*) tensor->data;
 
     switch (tensor->type) {
         case GGML_TYPE_I8:
@@ -826,7 +829,7 @@ struct ggml_tensor * ggml_set_f32(struct ggml_tensor * tensor, float value) {
     const int nc    = tensor->ne[0];
     const size_t n1 = tensor->nb[1];
 
-    char * const data = tensor->data;
+    char * const data = (char*) tensor->data;
 
     switch (tensor->type) {
         case GGML_TYPE_I8:
@@ -1317,7 +1320,7 @@ UseGgmlGemm1:;
 #endif
 
     if (src1->type != vec_dot_type) {
-        char * wdata = params->wdata;
+        char * wdata = (char*) params->wdata;
 
         const size_t nbw0 = ggml_type_size(vec_dot_type);
         const size_t nbw1 = ggml_row_size(vec_dot_type, ne10);
@@ -1569,18 +1572,18 @@ static void ggml_compute_forward_mul_mat_id(
     }
 
     int64_t * matrix_row_counts = // [n_as]
-        incr_ptr_aligned(&wdata_cur, n_as*sizeof(int64_t), sizeof(int64_t));
+        (long*) incr_ptr_aligned(&wdata_cur, n_as*sizeof(int64_t), sizeof(int64_t));
 
     struct mmid_row_mapping * matrix_rows = // [n_as][ids->ne[0]*ids->ne[1]]
-        incr_ptr_aligned(&wdata_cur, n_as*ids->ne[0]*ids->ne[1]*sizeof(struct mmid_row_mapping), sizeof(int64_t));
+        (mmid_row_mapping*) incr_ptr_aligned(&wdata_cur, n_as*ids->ne[0]*ids->ne[1]*sizeof(struct mmid_row_mapping), sizeof(int64_t));
 
     char (*atomic_current_chunk)[CACHE_LINE_SIZE] = // [n_as]
-        incr_ptr_aligned(&wdata_cur, CACHE_LINE_SIZE * n_as, CACHE_LINE_SIZE);
+        (char (*)[CACHE_LINE_SIZE]) incr_ptr_aligned(&wdata_cur, CACHE_LINE_SIZE * n_as, CACHE_LINE_SIZE);
 
     GGML_ASSERT(params->wsize >= (size_t)((char *) wdata_cur - (char *) params->wdata));
 
     if (src1->type != vec_dot_type) {
-        char * wdata = params->wdata;
+        char * wdata = (char*) params->wdata;
 
         const size_t nbw0 = ggml_type_size(vec_dot_type);
         const size_t nbw1 = ggml_row_size(vec_dot_type, ne10);
@@ -3235,7 +3238,7 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
                 struct ggml_cplan * cplan) {
 
     struct ggml_threadpool * threadpool =
-        ggml_aligned_malloc(sizeof(struct ggml_threadpool));
+        (ggml_threadpool*) ggml_aligned_malloc(sizeof(struct ggml_threadpool));
     {
         threadpool->cgraph           = cgraph;
         threadpool->cplan            = cplan;
@@ -3255,7 +3258,7 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
 
     // Allocate and init workers state
     const size_t workers_size = sizeof(struct ggml_compute_state) * tpp->n_threads;
-    struct ggml_compute_state * workers = ggml_aligned_malloc(workers_size);
+    struct ggml_compute_state * workers = (ggml_compute_state*) ggml_aligned_malloc(workers_size);
 
     memset(workers, 0, workers_size);
     for (int j = 0; j < tpp->n_threads; j++) {

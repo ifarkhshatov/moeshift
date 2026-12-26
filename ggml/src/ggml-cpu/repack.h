@@ -1,6 +1,6 @@
 #pragma once
 
-#define GGML_COMMON_DECL_CPP
+#define GGML_COMMON_DECL_C
 #include "ggml-common.h"
 
 #include "traits.h"
