@@ -165,17 +165,30 @@ struct llama_model_loader {
     template<typename T>
     bool get_arr(enum llm_kv kid, T & result, bool required = true);
 
-    template<typename T>
-    bool get_key(const std::string & key, T & result, bool required = true);
+    bool get_key(const std::string & key, bool & result, bool required = true);
+    bool get_key(const std::string & key, uint16_t & result, bool required = true);
+    bool get_key(const std::string & key, int & result, bool required = true);
+    bool get_key(const std::string & key, float & result, bool required = true);
+    bool get_key(const std::string & key, uint32_t & result, bool required = true);
+    bool get_key(const std::string & key, std::string & result, bool required = true);
 
-    template<typename T>
-    bool get_key(enum llm_kv kid, T & result, bool required = true);
+    bool get_key(enum llm_kv kid, bool & result, bool required = true);
+    bool get_key(enum llm_kv kid, uint16_t & result, bool required = true);
+    bool get_key(enum llm_kv kid, int & result, bool required = true);
+    bool get_key(enum llm_kv kid, float & result, bool required = true);
+    bool get_key(enum llm_kv kid, uint32_t & result, bool required = true);
+    bool get_key(enum llm_kv kid, std::string & result, bool required = true);
+    bool get_key(enum llm_kv kid, enum llama_pooling_type & result, bool required = true);
 
-    template<typename T, size_t N_MAX>
-    bool get_key_or_arr(const std::string & key, std::array<T, N_MAX> & result, uint32_t n, bool required = true);
+    bool get_key_or_arr(const std::string & key, std::array<bool, 512> & result, uint32_t n, bool required = true);
+    bool get_key_or_arr(const std::string & key, std::array<int, 4> & result, uint32_t n, bool required = true);
+    bool get_key_or_arr(const std::string & key, std::array<uint32_t, 512> & result, uint32_t n, bool required = true);
+    bool get_key_or_arr(const std::string & key, std::array<float, 512> & result, uint32_t n, bool required = true);
 
-    template<typename T>
-    bool get_key_or_arr(enum llm_kv kid, T & result, uint32_t n, bool required = true);
+    bool get_key_or_arr(enum llm_kv kid, std::array<bool, 512> & result, uint32_t n, bool required = true);
+    bool get_key_or_arr(enum llm_kv kid, std::array<int, 4> & result, uint32_t n, bool required = true);
+    bool get_key_or_arr(enum llm_kv kid, std::array<uint32_t, 512> & result, uint32_t n, bool required = true);
+    bool get_key_or_arr(enum llm_kv kid, std::array<float, 512> & result, uint32_t n, bool required = true);
 
     bool get_key_or_arr(enum llm_kv kid, uint32_t & result, bool required = true);
 

@@ -401,14 +401,13 @@ namespace GGUFMeta {
     template bool llama_model_loader::get_arr<std::array<uint64_t, LLAMA_MAX_PLE_HEADS>>(enum llm_kv kid, std::array<uint64_t, LLAMA_MAX_PLE_HEADS> & result, bool required);
     template bool llama_model_loader::get_arr<std::vector<int32_t>>(enum llm_kv kid, std::vector<int32_t> & result, bool required);
 
-    template<typename T>
-    bool llama_model_loader::get_key(const std::string & key, T & result, bool required) {
+    bool llama_model_loader::get_key(const std::string & key, bool & result, bool required) {
         auto it = kv_overrides.find(key);
 
         const struct llama_model_kv_override * override =
             it != kv_overrides.end() ? &it->second : nullptr;
 
-        const bool found = GGUFMeta::GKV<T>::set(metadata, key, result, override);
+        const bool found = GGUFMeta::GKV<bool>::set(metadata, key, result, override);
 
         if (required && !found) {
             throw std::runtime_error(format("key not found in model: %s", key.c_str()));
@@ -416,18 +415,94 @@ namespace GGUFMeta {
 
         return found;
     }
+    bool llama_model_loader::get_key(const std::string & key, uint16_t & result, bool required) {
+        auto it = kv_overrides.find(key);
 
-    template<typename T>
-    bool llama_model_loader::get_key(enum llm_kv kid, T & result, bool required) {
+        const struct llama_model_kv_override * override =
+            it != kv_overrides.end() ? &it->second : nullptr;
+
+        const bool found = GGUFMeta::GKV<uint16_t>::set(metadata, key, result, override);
+
+        if (required && !found) {
+            throw std::runtime_error(format("key not found in model: %s", key.c_str()));
+        }
+
+        return found;
+    }
+    bool llama_model_loader::get_key(const std::string & key, int & result, bool required) {
+        auto it = kv_overrides.find(key);
+
+        const struct llama_model_kv_override * override =
+            it != kv_overrides.end() ? &it->second : nullptr;
+
+        const bool found = GGUFMeta::GKV<int>::set(metadata, key, result, override);
+
+        if (required && !found) {
+            throw std::runtime_error(format("key not found in model: %s", key.c_str()));
+        }
+
+        return found;
+    }
+    bool llama_model_loader::get_key(const std::string & key, float & result, bool required) {
+        auto it = kv_overrides.find(key);
+
+        const struct llama_model_kv_override * override =
+            it != kv_overrides.end() ? &it->second : nullptr;
+
+        const bool found = GGUFMeta::GKV<float>::set(metadata, key, result, override);
+
+        if (required && !found) {
+            throw std::runtime_error(format("key not found in model: %s", key.c_str()));
+        }
+
+        return found;
+    }
+    bool llama_model_loader::get_key(const std::string & key, uint32_t & result, bool required) {
+        auto it = kv_overrides.find(key);
+
+        const struct llama_model_kv_override * override =
+            it != kv_overrides.end() ? &it->second : nullptr;
+
+        const bool found = GGUFMeta::GKV<uint32_t>::set(metadata, key, result, override);
+
+        if (required && !found) {
+            throw std::runtime_error(format("key not found in model: %s", key.c_str()));
+        }
+
+        return found;
+    }
+    bool llama_model_loader::get_key(const std::string & key, std::string & result, bool required) {
+        auto it = kv_overrides.find(key);
+
+        const struct llama_model_kv_override * override =
+            it != kv_overrides.end() ? &it->second : nullptr;
+
+        const bool found = GGUFMeta::GKV<std::string>::set(metadata, key, result, override);
+
+        if (required && !found) {
+            throw std::runtime_error(format("key not found in model: %s", key.c_str()));
+        }
+
+        return found;
+    }
+    bool llama_model_loader::get_key(enum llm_kv kid, bool & result, bool required) {
         return get_key(llm_kv(kid), result, required);
     }
-
-    template bool llama_model_loader::get_key<bool>       (enum llm_kv kid, bool & result,        bool required);
-    template bool llama_model_loader::get_key<float>      (enum llm_kv kid, float & result,       bool required);
-    template bool llama_model_loader::get_key<uint32_t>   (enum llm_kv kid, uint32_t & result,    bool required);
-    template bool llama_model_loader::get_key<std::string>(enum llm_kv kid, std::string & result, bool required);
-
-    template<>
+    bool llama_model_loader::get_key(enum llm_kv kid, uint16_t & result, bool required) {
+        return get_key(llm_kv(kid), result, required);
+    }
+    bool llama_model_loader::get_key(enum llm_kv kid, int & result, bool required) {
+        return get_key(llm_kv(kid), result, required);
+    }
+    bool llama_model_loader::get_key(enum llm_kv kid, float & result, bool required) {
+        return get_key(llm_kv(kid), result, required);
+    }
+    bool llama_model_loader::get_key(enum llm_kv kid, uint32_t & result, bool required) {
+        return get_key(llm_kv(kid), result, required);
+    }
+    bool llama_model_loader::get_key(enum llm_kv kid, std::string & result, bool required) {
+        return get_key(llm_kv(kid), result, required);
+    }
     bool llama_model_loader::get_key(enum llm_kv kid, enum llama_pooling_type & result, bool required) {
         uint32_t tmp;
         const bool found = get_key(kid, tmp, required);
@@ -440,8 +515,7 @@ namespace GGUFMeta {
     }
 
     // get array of n <= N_MAX elements, or a single element repeated n times
-    template<typename T, size_t N_MAX>
-    bool llama_model_loader::get_key_or_arr(const std::string & key, std::array<T, N_MAX> & result, uint32_t n, bool required) {
+    bool llama_model_loader::get_key_or_arr(const std::string & key, std::array<bool, 512> & result, uint32_t n, bool required) {
         const int kid = gguf_find_key(metadata, key.c_str());
 
         if (kid < 0) {
@@ -451,8 +525,8 @@ namespace GGUFMeta {
             return false;
         }
 
-        if (n > N_MAX) {
-            throw std::runtime_error(format("n > N_MAX: %u > %u for key %s", (uint32_t) n, (uint32_t) N_MAX, key.c_str()));
+        if (n > 512) {
+            throw std::runtime_error(format("n > N_MAX: %u > %u for key %s", (uint32_t) n, (uint32_t) 512, key.c_str()));
         }
 
         if (gguf_get_kv_type(metadata, kid) == GGUF_TYPE_ARRAY) {
@@ -466,7 +540,7 @@ namespace GGUFMeta {
             return get_arr(key, result, required);
         }
 
-        T value;
+        bool value;
 
         bool ok = get_key(key, value, required);
         if (!ok) {
@@ -480,8 +554,133 @@ namespace GGUFMeta {
         return true;
     }
 
-    template<typename T>
-    bool llama_model_loader::get_key_or_arr(enum llm_kv kid, T & result, uint32_t n, bool required) {
+    bool llama_model_loader::get_key_or_arr(const std::string & key, std::array<int, 4> & result, uint32_t n, bool required) {
+        const int kid = gguf_find_key(metadata, key.c_str());
+
+        if (kid < 0) {
+            if (required) {
+                throw std::runtime_error(format("key not found in model: %s", key.c_str()));
+            }
+            return false;
+        }
+
+        if (n > 4) {
+            throw std::runtime_error(format("n > N_MAX: %u > %u for key %s", (uint32_t) n, (uint32_t) 4, key.c_str()));
+        }
+
+        if (gguf_get_kv_type(metadata, kid) == GGUF_TYPE_ARRAY) {
+            auto arr_info =
+                GGUFMeta::GKV<GGUFMeta::ArrayInfo>::get_kv(metadata, kid);
+
+            if (n != arr_info.length) {
+                throw std::runtime_error(format("key %s has wrong array length; expected %u, got %u", key.c_str(), n, (uint32_t) arr_info.length));
+            }
+
+            return get_arr(key, result, required);
+        }
+
+        int value;
+
+        bool ok = get_key(key, value, required);
+        if (!ok) {
+            return false;
+        }
+
+        for (uint32_t i = 0; i < n; i++) {
+            result[i] = value;
+        }
+
+        return true;
+    }
+
+    bool llama_model_loader::get_key_or_arr(const std::string & key, std::array<uint32_t, 512> & result, uint32_t n, bool required) {
+        const int kid = gguf_find_key(metadata, key.c_str());
+
+        if (kid < 0) {
+            if (required) {
+                throw std::runtime_error(format("key not found in model: %s", key.c_str()));
+            }
+            return false;
+        }
+
+        if (n > 512) {
+            throw std::runtime_error(format("n > N_MAX: %u > %u for key %s", (uint32_t) n, (uint32_t) 512, key.c_str()));
+        }
+
+        if (gguf_get_kv_type(metadata, kid) == GGUF_TYPE_ARRAY) {
+            auto arr_info =
+                GGUFMeta::GKV<GGUFMeta::ArrayInfo>::get_kv(metadata, kid);
+
+            if (n != arr_info.length) {
+                throw std::runtime_error(format("key %s has wrong array length; expected %u, got %u", key.c_str(), n, (uint32_t) arr_info.length));
+            }
+
+            return get_arr(key, result, required);
+        }
+
+        uint32_t value;
+
+        bool ok = get_key(key, value, required);
+        if (!ok) {
+            return false;
+        }
+
+        for (uint32_t i = 0; i < n; i++) {
+            result[i] = value;
+        }
+
+        return true;
+    }
+
+    bool llama_model_loader::get_key_or_arr(const std::string & key, std::array<float, 512> & result, uint32_t n, bool required) {
+        const int kid = gguf_find_key(metadata, key.c_str());
+
+        if (kid < 0) {
+            if (required) {
+                throw std::runtime_error(format("key not found in model: %s", key.c_str()));
+            }
+            return false;
+        }
+
+        if (n > 512) {
+            throw std::runtime_error(format("n > N_MAX: %u > %u for key %s", (uint32_t) n, (uint32_t) 512, key.c_str()));
+        }
+
+        if (gguf_get_kv_type(metadata, kid) == GGUF_TYPE_ARRAY) {
+            auto arr_info =
+                GGUFMeta::GKV<GGUFMeta::ArrayInfo>::get_kv(metadata, kid);
+
+            if (n != arr_info.length) {
+                throw std::runtime_error(format("key %s has wrong array length; expected %u, got %u", key.c_str(), n, (uint32_t) arr_info.length));
+            }
+
+            return get_arr(key, result, required);
+        }
+
+        float value;
+
+        bool ok = get_key(key, value, required);
+        if (!ok) {
+            return false;
+        }
+
+        for (uint32_t i = 0; i < n; i++) {
+            result[i] = value;
+        }
+
+        return true;
+    }
+
+    bool llama_model_loader::get_key_or_arr(enum llm_kv kid, std::array<bool, 512> & result, uint32_t n, bool required) {
+        return get_key_or_arr(llm_kv(kid), result, n, required);
+    }
+    bool llama_model_loader::get_key_or_arr(enum llm_kv kid, std::array<int, 4> & result, uint32_t n, bool required) {
+        return get_key_or_arr(llm_kv(kid), result, n, required);
+    }
+    bool llama_model_loader::get_key_or_arr(enum llm_kv kid, std::array<uint32_t, 512> & result, uint32_t n, bool required) {
+        return get_key_or_arr(llm_kv(kid), result, n, required);
+    }
+    bool llama_model_loader::get_key_or_arr(enum llm_kv kid, std::array<float, 512> & result, uint32_t n, bool required) {
         return get_key_or_arr(llm_kv(kid), result, n, required);
     }
 
@@ -509,9 +708,7 @@ namespace GGUFMeta {
     }
 
     // TODO: this is not very clever - figure out something better
-    template bool llama_model_loader::get_key_or_arr<std::array<bool, 512>>(enum llm_kv kid, std::array<bool, 512> & result, uint32_t n, bool required);
     template bool llama_model_loader::get_key_or_arr<std::array<int, 4>>(enum llm_kv kid, std::array<int, 4> & result, uint32_t n, bool required);
-    template bool llama_model_loader::get_key_or_arr<std::array<uint32_t, 512>>(enum llm_kv kid, std::array<uint32_t, 512> & result, uint32_t n, bool required);
     template bool llama_model_loader::get_key_or_arr<std::array<float, 512>>(enum llm_kv kid, std::array<float, 512> & result, uint32_t n, bool required);
 
 

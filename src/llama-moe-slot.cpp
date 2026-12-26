@@ -38,7 +38,21 @@
 #include <sys/uio.h>
 #include <unistd.h>
 #ifdef __FTLC__
-extern "C" ssize_t preadv(int, const struct iovec *, int, off_t);
+static ssize_t preadv_fallback(int fd, const struct iovec * iov, int iovcnt, off_t offset) {
+    ssize_t total = 0;
+    for (int i = 0; i < iovcnt; ++i) {
+        const ssize_t n = pread(fd, iov[i].iov_base, iov[i].iov_len, offset + total);
+        if (n < 0) {
+            return total > 0 ? total : n;
+        }
+        total += n;
+        if ((size_t) n < iov[i].iov_len) {
+            break;
+        }
+    }
+    return total;
+}
+#define preadv preadv_fallback
 #endif
 #ifdef __APPLE__
 #include <dispatch/dispatch.h>
