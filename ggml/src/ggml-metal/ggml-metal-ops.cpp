@@ -2838,9 +2838,9 @@ int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx, int mapped) {
             GGML_ASSERT(ne00 >= nsg*nr0);
         }
 
-        if (op->src[3] != nullptr && (op->src[0]->type == GGML_TYPE_IQ1_M || op->src[0]->type == GGML_TYPE_IQ3_S)) {
+        if (op->src[3] != nullptr && (op->src[0]->type == GGML_TYPE_IQ1_M || op->src[0]->type == GGML_TYPE_IQ3_S || op->src[0]->type == GGML_TYPE_IQ2_S)) {
             char kname[64];
-            snprintf(kname, sizeof(kname), "kernel_mul_mv_id_gateup_%s", op->src[0]->type == GGML_TYPE_IQ1_M ? "iq1_m" : "iq3_s");
+            snprintf(kname, sizeof(kname), "kernel_mul_mv_id_gateup_%s", op->src[0]->type == GGML_TYPE_IQ1_M ? "iq1_m" : (op->src[0]->type == GGML_TYPE_IQ3_S ? "iq3_s" : "iq2_s"));
             ggml_metal_pipeline_with_params fp = ggml_metal_library_get_pipeline(lib, kname);
             if (!fp.pipeline) {
                 ggml_metal_cv_t cv = ggml_metal_cv_init();
