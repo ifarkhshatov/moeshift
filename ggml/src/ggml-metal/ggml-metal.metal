@@ -12492,7 +12492,123 @@ void kernel_mul_mv_iq1_m_gateup_impl(
     }
 }
 
-kernel void kernel_mul_mv_id_gateup_iq1_m(
+// engine-300: fused gate+up expert matvec + swiglu (iq3_s), one dispatch.
+template<int nr0, typename args_t>
+void kernel_mul_mv_iq3_s_gateup_impl(
+        args_t args,
+        device const char * src0g,
+        device const char * src0u,
+        device const char * src1,
+        device       char * dst,
+        threadgroup  char * shmem,
+        uint3  tgpig,
+        ushort tiisg,
+        ushort sgitg) {
+    const short NSG = FC_mul_mv_nsg;
+
+    const int nb = args.ne00/QK_K;
+
+    const int r0 = tgpig.x;
+    const int r1 = tgpig.y;
+    const int im = tgpig.z;
+
+    const int first_row = (r0 * NSG + sgitg) * nr0;
+
+    const uint i12 = im%FC_mul_mv_ne12;
+    const uint i13 = im/FC_mul_mv_ne12;
+
+    const uint64_t offset0 = first_row*args.nb01 + (i12/FC_mul_mv_r2)*args.nb02 + (i13/FC_mul_mv_r3)*args.nb03;
+    const uint64_t offset1 =        r1*args.nb11 + (i12        )*args.nb12 + (i13        )*args.nb13;
+
+    device const block_iq3_s * xg = (device const block_iq3_s *) (src0g + offset0);
+    device const block_iq3_s * xu = (device const block_iq3_s *) (src0u + offset0);
+    device const float       * y  = (device const float       *) (src1 + offset1);
+
+    float yl[32];
+    float sumg[nr0]={0.f};
+    float sumu[nr0]={0.f};
+
+    const int nb32 = nb * (QK_K / 32);
+
+    const int ix = tiisg;
+
+    device const float * y4 = y + 32 * ix;
+
+    for (int ib32 = ix; ib32 < nb32; ib32 += 32) {
+        for (short i = 0; i < 32; ++i) {
+            yl[i] = y4[i];
+        }
+
+        const int ibl = ib32 / (QK_K / 32);
+        const int ib  = ib32 % (QK_K / 32);
+
+        device const block_iq3_s * xrg = xg + ibl;
+        device const block_iq3_s * xru = xu + ibl;
+
+        device const uint8_t * qsg = xrg->qs + 8 * ib;
+        device const uint8_t * qhg = xrg->qh + ib;
+        device const uint8_t * scg = xrg->scales + (ib/2);
+        device const uint8_t * signsg = xrg->signs + 4 * ib;
+        device const half * dhg = &xrg->d;
+
+        device const uint8_t * qsu = xru->qs + 8 * ib;
+        device const uint8_t * qhu = xru->qh + ib;
+        device const uint8_t * scu = xru->scales + (ib/2);
+        device const uint8_t * signsu = xru->signs + 4 * ib;
+        device const half * dhu = &xru->d;
+
+        for (short row = 0; row < nr0; row++) {
+            {
+                const float db = dhg[0];
+                const float d = db * (1 + 2*((scg[0] >> 4*(ib%2)) & 0xf));
+                float2 sum = {0};
+                for (short l = 0; l < 4; ++l) {
+                    const int ia = qsg[2*l] + ((qhg[0] << (8-2*l)) & 256);
+                    const int ib1 = qsg[2*l+1] + ((qhg[0] << (7-2*l)) & 256);
+                    constant uint8_t * grid1 = (constant uint8_t *)(iq3s_grid + ia);
+                    constant uint8_t * grid2 = (constant uint8_t *)(iq3s_grid + ib1);
+                    for (short j = 0; j < 4; ++j) {
+                        sum[0] += yl[8*l + j + 0] * grid1[j] * select(1, -1, signsg[l] & kmask_iq2xs[j+0]);
+                        sum[1] += yl[8*l + j + 4] * grid2[j] * select(1, -1, signsg[l] & kmask_iq2xs[j+4]);
+                    }
+                }
+                sumg[row] += d * (sum[0] + sum[1]);
+                dhg += args.nb01/2; qsg += args.nb01; qhg += args.nb01; scg += args.nb01; signsg += args.nb01;
+            }
+            {
+                const float db = dhu[0];
+                const float d = db * (1 + 2*((scu[0] >> 4*(ib%2)) & 0xf));
+                float2 sum = {0};
+                for (short l = 0; l < 4; ++l) {
+                    const int ia = qsu[2*l] + ((qhu[0] << (8-2*l)) & 256);
+                    const int ib1 = qsu[2*l+1] + ((qhu[0] << (7-2*l)) & 256);
+                    constant uint8_t * grid1 = (constant uint8_t *)(iq3s_grid + ia);
+                    constant uint8_t * grid2 = (constant uint8_t *)(iq3s_grid + ib1);
+                    for (short j = 0; j < 4; ++j) {
+                        sum[0] += yl[8*l + j + 0] * grid1[j] * select(1, -1, signsu[l] & kmask_iq2xs[j+0]);
+                        sum[1] += yl[8*l + j + 4] * grid2[j] * select(1, -1, signsu[l] & kmask_iq2xs[j+4]);
+                    }
+                }
+                sumu[row] += d * (sum[0] + sum[1]);
+                dhu += args.nb01/2; qsu += args.nb01; qhu += args.nb01; scu += args.nb01; signsu += args.nb01;
+            }
+        }
+
+        y4 += 32 * 32;
+    }
+
+    device float * dst_f32 = (device float *) dst + (uint64_t)im*args.ne0*args.ne1 + (uint64_t)r1*args.ne0;
+
+    for (int row = 0; row < nr0 && first_row + row < args.ne0; ++row) {
+        const float g = simd_sum(sumg[row]);
+        const float u = simd_sum(sumu[row]);
+        if (tiisg == 0) {
+            dst_f32[first_row + row] = (g / (1.0f + exp(-g))) * u;
+        }
+    }
+}
+
+kernel void kernel_mul_mv_id_gateup_iq3_s(
         constant ggml_metal_kargs_mul_mv_id & args,
         device const char * src0g,
         device const char * src0u,
@@ -12555,7 +12671,7 @@ kernel void kernel_mul_mv_id_gateup_iq1_m(
         /*.r3   =*/ 1,
     };
 
-    kernel_mul_mv_iq1_m_gateup_impl<8, ggml_metal_kargs_mul_mv>(args0, src0g_cur, src0u_cur, src1_cur, dst_cur, shmem, tgpig, tiisg, sgitg);
+    kernel_mul_mv_iq3_s_gateup_impl<8, ggml_metal_kargs_mul_mv>(args0, src0g_cur, src0u_cur, src1_cur, dst_cur, shmem, tgpig, tiisg, sgitg);
 }
 
 typedef decltype(kernel_mul_mv_id<mmv_fn<kernel_mul_mv_t_t_disp<float, float>>>) kernel_mul_mv_id_t;
