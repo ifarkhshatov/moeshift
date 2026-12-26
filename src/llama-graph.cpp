@@ -1786,7 +1786,8 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
             } else if ((getenv("MOESHIFT_FUSE_GATEUP") == nullptr || getenv("MOESHIFT_FUSE_GATEUP")[0] != '0') && n_tokens == 1 &&
                        ((gate_exps->type == GGML_TYPE_IQ1_M && up_exps->type == GGML_TYPE_IQ1_M) ||
                         (gate_exps->type == GGML_TYPE_IQ3_S && up_exps->type == GGML_TYPE_IQ3_S) ||
-                        (gate_exps->type == GGML_TYPE_IQ2_S && up_exps->type == GGML_TYPE_IQ2_S))) {
+                        (gate_exps->type == GGML_TYPE_IQ2_S && up_exps->type == GGML_TYPE_IQ2_S) ||
+                        (gate_exps->type == GGML_TYPE_IQ2_XXS && up_exps->type == GGML_TYPE_IQ2_XXS))) {
                 auto * gate = matmul(gate_exps, cur);
                 gate->src[3] = up_exps;
                 cb(gate, ready == GGML_MOE_PHASE_RESIDENT ? "ffn_moe_ready_gateup" : "ffn_moe_late_gateup", il);

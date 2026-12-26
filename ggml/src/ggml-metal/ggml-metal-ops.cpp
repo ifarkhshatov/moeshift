@@ -2838,9 +2838,12 @@ int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx, int mapped) {
             GGML_ASSERT(ne00 >= nsg*nr0);
         }
 
-        if (op->src[3] != nullptr && (op->src[0]->type == GGML_TYPE_IQ1_M || op->src[0]->type == GGML_TYPE_IQ3_S || op->src[0]->type == GGML_TYPE_IQ2_S)) {
+        if (op->src[3] != nullptr && (op->src[0]->type == GGML_TYPE_IQ1_M || op->src[0]->type == GGML_TYPE_IQ3_S || op->src[0]->type == GGML_TYPE_IQ2_S || op->src[0]->type == GGML_TYPE_IQ2_XXS)) {
             char kname[64];
-            snprintf(kname, sizeof(kname), "kernel_mul_mv_id_gateup_%s", op->src[0]->type == GGML_TYPE_IQ1_M ? "iq1_m" : (op->src[0]->type == GGML_TYPE_IQ3_S ? "iq3_s" : "iq2_s"));
+            const char * gname = op->src[0]->type == GGML_TYPE_IQ1_M ? "iq1_m" :
+                                 op->src[0]->type == GGML_TYPE_IQ3_S ? "iq3_s" :
+                                 op->src[0]->type == GGML_TYPE_IQ2_S ? "iq2_s" : "iq2_xxs";
+            snprintf(kname, sizeof(kname), "kernel_mul_mv_id_gateup_%s", gname);
             ggml_metal_pipeline_with_params fp = ggml_metal_library_get_pipeline(lib, kname);
             if (!fp.pipeline) {
                 ggml_metal_cv_t cv = ggml_metal_cv_init();
@@ -2858,6 +2861,9 @@ int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx, int mapped) {
             ggml_metal_encoder_set_buffer(enc, bid_src1, 3);
             ggml_metal_encoder_set_buffer(enc, bid_dst,  4);
             ggml_metal_encoder_set_buffer(enc, bid_src2, 5);
+            if (op->src[0]->type == GGML_TYPE_IQ2_XXS) {
+                ggml_metal_encoder_set_threadgroup_memory_size(enc, 256*8 + 128, 0);
+            }
             const int64_t nr0f = 8;
             const int64_t ne123f = (int64_t) ne20_eff*ne21;
             ggml_metal_encoder_dispatch_threadgroups(enc, (ne01 + nr0f*2 - 1)/(nr0f*2), 1, ne123f, 32, 2, 1);
